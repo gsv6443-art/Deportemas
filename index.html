@@ -5990,6 +5990,7 @@ table.posiciones td:nth-child(8){
             <select id="promo7-estilo" onchange="promoRadioCambiarEstilo()">
               <option value="clasico">Clásico</option>
               <option value="md">Día de partido (foto arriba, escudos en cuadros, titular gigante)</option>
+              <option value="final">Final de copa (fondo carbón dorado, cursiva condensada, estilo TV)</option>
             </select>
           </div>
           <div id="promo7-md-opts" style="display:none">
@@ -6012,6 +6013,34 @@ table.posiciones td:nth-child(8){
               En este estilo la foto ocupa toda la imagen y se oscurece hacia abajo con el color de fondo. El color de acento pinta el renglón de color del titular, la hora, el micrófono y el botón. La foto se encuadra con "Encuadre de la foto".
             </p>
           </div>
+          <div id="promo7-fn-opts" style="display:none">
+            <div class="form-row">
+              <div class="form-group"><label>Color de fondo</label><input type="color" id="promo7-fn-color" value="#14171a" style="height:38px;padding:2px"/></div>
+              <div class="form-group"><label>Color dorado</label><input type="color" id="promo7-fn-acento" value="#f3b663" style="height:38px;padding:2px"/></div>
+              <div class="form-group"><label>Foto</label>
+                <select id="promo7-fn-foto">
+                  <option value="sutil">Color apagado</option>
+                  <option value="bn">Blanco y negro</option>
+                  <option value="color">Color</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
+              <label style="font-size:10px">Brillo dorado y destellos: <span id="promo7-fn-brillo-v">70</span>%</label>
+              <input type="range" id="promo7-fn-brillo" min="0" max="100" value="70" style="width:100%" oninput="document.getElementById('promo7-fn-brillo-v').textContent=this.value"/>
+            </div>
+            <div class="form-group">
+              <label style="font-size:10px">Oscuridad de la foto: <span id="promo7-fn-velo-v">35</span>%</label>
+              <input type="range" id="promo7-fn-velo" min="0" max="85" value="35" style="width:100%" oninput="document.getElementById('promo7-fn-velo-v').textContent=this.value"/>
+            </div>
+            <div class="form-group"><label><input type="checkbox" id="promo7-fn-escudos" checked style="width:auto;margin-right:6px;vertical-align:middle"/>Mostrar los escudos de los equipos</label></div>
+            <div class="form-group"><label>Letra chica al pie (opcional)</label>
+              <input type="text" id="promo7-fn-pie" maxlength="220" placeholder="Ej: Seguí toda la cobertura en deportemas.pages.dev"/>
+            </div>
+            <p style="font-size:10px;color:var(--gris);margin:-4px 0 12px;font-family:'Rajdhani',sans-serif">
+              En este estilo el texto superior va como antetítulo fino sobre el titular, el renglón blanco es el titular gigante (el de color sale debajo en dorado), el enfrentamiento se arma con los equipos del partido y abajo va "RADIO EN FRECUENCIA" con la píldora de "Escuchalo en vivo". La foto ocupa de la mitad hacia abajo y se encuadra con "Encuadre de la foto".
+            </p>
+          </div>
           <div class="form-row">
             <div class="form-group"><label>Radio</label><input type="text" id="promo7-radio" value="LV26" placeholder="Ej: LV26"/></div>
             <div class="form-group"><label>Frecuencia</label><input type="text" id="promo7-frec" value="FM 101.9" placeholder="Ej: FM 101.9"/></div>
@@ -6022,7 +6051,7 @@ table.posiciones td:nth-child(8){
               <option value="celeste">Celeste y blanco (Selección)</option>
             </select>
           </div>
-          <div class="form-group" id="promo7-pre-wrap"><label>Texto sobre la radio (cartelera)</label>
+          <div class="form-group" id="promo7-pre-wrap"><label>Texto superior (sobre la radio o sobre el titular)</label>
             <input type="text" id="promo7-pre" value="COBERTURA Y TRANSMISIÓN DE" placeholder="Ej: COBERTURA Y TRANSMISIÓN DE"/>
           </div>
           <div class="form-group" id="promo7-dial-wrap"><label>Texto sobre el dial (vacío = sin texto)</label>
@@ -16775,9 +16804,11 @@ function promoRadioCargarSlot(i){
 
 // Muestra u oculta las opciones propias del estilo "Día de partido"
 function promoRadioCambiarEstilo(){
-  const md = (document.getElementById('promo7-estilo')||{value:'clasico'}).value === 'md';
+  const est = (document.getElementById('promo7-estilo')||{value:'clasico'}).value;
+  const md = est === 'md', fn = est === 'final';
   const o = document.getElementById('promo7-md-opts'); if(o) o.style.display = md ? '' : 'none';
-  const tw = document.getElementById('promo7-tema-wrap'); if(tw) tw.style.display = md ? 'none' : '';
+  const of = document.getElementById('promo7-fn-opts'); if(of) of.style.display = fn ? '' : 'none';
+  const tw = document.getElementById('promo7-tema-wrap'); if(tw) tw.style.display = (md || fn) ? 'none' : '';
   promoRadioCambiarDiseno();
 }
 function promoRadioCambiarDiseno(){
@@ -16789,7 +16820,7 @@ function promoRadioCambiarDiseno(){
     if(el) el.style.display = i <= vis ? '' : 'none';
   }
   const show = (id, on) => { const el = document.getElementById(id); if(el) el.style.display = on ? '' : 'none'; };
-  const md = (document.getElementById('promo7-estilo')||{value:'clasico'}).value === 'md';
+  const md = (document.getElementById('promo7-estilo')||{value:'clasico'}).value !== 'clasico';
   show('promo7-orden-wrap', cart); show('promo7-pre-wrap', cart || md); show('promo7-dial-wrap', !cart); show('promo7-dia-wrap', cart);
   show('promo7-mas', cart && vis < 8);
 }
@@ -16799,7 +16830,9 @@ function promoRadioGuardarCfg(){
   try{
     localStorage.setItem(PROMO7_LS, JSON.stringify({
       radio:v('promo7-radio'), frec:v('promo7-frec'), pre:v('promo7-pre'), dial:v('promo7-dial'), tema:v('promo7-tema'), diseno:v('promo7-diseno'),
-      estilo:v('promo7-estilo'), mdColor:v('promo7-md-color'), mdEscudos:v('promo7-md-escudos'), mdAcento:v('promo7-md-acento'), mdVelo:v('promo7-md-velo')
+      estilo:v('promo7-estilo'), mdColor:v('promo7-md-color'), mdEscudos:v('promo7-md-escudos'), mdAcento:v('promo7-md-acento'), mdVelo:v('promo7-md-velo'),
+      fnColor:v('promo7-fn-color'), fnAcento:v('promo7-fn-acento'), fnFoto:v('promo7-fn-foto'), fnBrillo:v('promo7-fn-brillo'), fnVelo:v('promo7-fn-velo'),
+      fnEscudos:!!(document.getElementById('promo7-fn-escudos')||{}).checked, fnPie:v('promo7-fn-pie')
     }));
   }catch(e){}
 }
@@ -16813,6 +16846,11 @@ function promoRadioCargarCfg(){
   set('promo7-estilo',c.estilo); set('promo7-md-color',c.mdColor); set('promo7-md-escudos',c.mdEscudos);
   set('promo7-md-acento',c.mdAcento); set('promo7-md-velo',c.mdVelo);
   { const lv = document.getElementById('promo7-md-velo-v'), rv = document.getElementById('promo7-md-velo'); if(lv && rv) lv.textContent = rv.value; }
+  set('promo7-fn-color',c.fnColor); set('promo7-fn-acento',c.fnAcento); set('promo7-fn-foto',c.fnFoto);
+  set('promo7-fn-brillo',c.fnBrillo); set('promo7-fn-velo',c.fnVelo); set('promo7-fn-pie',c.fnPie);
+  { const ce = document.getElementById('promo7-fn-escudos'); if(ce && c.fnEscudos != null) ce.checked = !!c.fnEscudos; }
+  { const lb = document.getElementById('promo7-fn-brillo-v'), rb = document.getElementById('promo7-fn-brillo'); if(lb && rb) lb.textContent = rb.value; }
+  { const lv2 = document.getElementById('promo7-fn-velo-v'), rv2 = document.getElementById('promo7-fn-velo'); if(lv2 && rv2) lv2.textContent = rv2.value; }
   promoRadioCambiarEstilo();
 }
 
@@ -16882,11 +16920,14 @@ function promoGenerarRadio(){
     margen: !!(document.getElementById('promo7-safe')||{}).checked,
     foto: _promoFoto7 || '',
     zoom: num('promo7-zoom',100)/100, px: num('promo7-px',50)/100, py: num('promo7-py',30)/100,
-    estilo: val('promo7-estilo') === 'md' ? 'md' : 'clasico',
+    estilo: val('promo7-estilo') === 'md' ? 'md' : (val('promo7-estilo') === 'final' ? 'final' : 'clasico'),
+    fnColor: val('promo7-fn-color') || '#14171a', fnAcento: val('promo7-fn-acento') || '#f3b663', fnFoto: val('promo7-fn-foto') || 'sutil',
+    fnBrillo: num('promo7-fn-brillo',70)/100, fnVelo: num('promo7-fn-velo',35)/100,
+    fnEscudos: !!(document.getElementById('promo7-fn-escudos')||{checked:true}).checked, fnPie: val('promo7-fn-pie'),
     mdColor: val('promo7-md-color') || '#0f2a1e', mdEscudos: val('promo7-md-escudos') || 'color',
     mdAcento: val('promo7-md-acento') || '#74acdf', mdVelo: num('promo7-md-velo',30)/100,
   };
-  abrirShare(() => p.estilo === 'md' ? generarImagenPromoRadioMatchday(p) : generarImagenPromoRadio(p));
+  abrirShare(() => p.estilo === 'md' ? generarImagenPromoRadioMatchday(p) : (p.estilo === 'final' ? generarImagenPromoRadioFinal(p) : generarImagenPromoRadio(p)));
 }
 
 async function generarImagenPromoRadio(p){
@@ -17718,6 +17759,440 @@ async function generarImagenPromoRadioMatchday(p){
         ctx.fillText(trunc(m.estadio.toUpperCase(), xR - x0 - notaW), cx0, yS); sp(0);
       }
       sombra(false);
+    }
+  }
+  ctx.textAlign = 'left';
+  if(p.foto) cvCreditoFoto(ctx, W, H, _promoCredito(), { yBottom: H - 110 });
+  return canvas;
+}
+
+// ============================================================
+// COBERTURA RADIAL — estilo "Final de copa" (1080×1920)
+// Estética de las piezas de TV de finales: fondo carbón con grano, resplandor dorado/naranja en los costados,
+// destellos (bokeh) dorados, titular blanco gigante en cursiva condensada, enfrentamiento en dorado,
+// fecha en cursiva ancha, y al pie la radio ("LV26 EN FM 101.9") con una píldora con borde y letra chica.
+// Recibe el mismo objeto `p` que las otras dos variantes, más: p.fnColor, p.fnAcento, p.fnFoto ('color'|'sutil'|'bn'),
+// p.fnBrillo (0-1), p.fnVelo (0-0.85), p.fnEscudos (bool), p.fnPie (texto chico al pie).
+// Soporta los dos diseños: "partido" y "cartelera".
+// ============================================================
+async function generarImagenPromoRadioFinal(p){
+  try{
+    if(document.head && !document.getElementById('fn-fuentes')){
+      const l = document.createElement('link'); l.id = 'fn-fuentes'; l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@1,700;1,800;1,900&family=Barlow:ital,wght@1,300;1,500;1,600&display=swap';
+      document.head.appendChild(l);
+    }
+    await Promise.all(['italic 900 100px "Barlow Condensed"','italic 800 100px "Barlow Condensed"','italic 700 100px "Barlow Condensed"',
+      'italic 300 40px "Barlow"','italic 500 40px "Barlow"','italic 600 40px "Barlow"','100px "Anton"'].map(f => document.fonts.load(f)));
+  }catch(e){}
+  try{ await document.fonts.ready; }catch(e){}
+
+  const W = 1080, H = 1920, CX = W/2, ML = 70, MR = W - 70;
+  const BC = '"Barlow Condensed", "Anton", "Bebas Neue", Impact, "Arial Narrow", sans-serif';   // titulares: condensada, cursiva, pesada
+  const BW = '"Barlow", "DM Sans", Arial, sans-serif';                                          // textos: cursiva más ancha
+  const fBC = (w, sz) => 'italic ' + w + ' ' + sz + 'px ' + BC;
+  const fBW = (w, sz) => 'italic ' + w + ' ' + sz + 'px ' + BW;
+  const hexOk = (v, d) => /^#[0-9a-fA-F]{6}$/.test(v || '') ? v : d;
+  const col = hexOk(p.fnColor, '#14171a');
+  const ACC = hexOk(p.fnAcento, '#f3b663');
+  const rgbOf = h => [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)];
+  const mixc = (h, h2, t) => { const a = rgbOf(h), b = rgbOf(h2); return 'rgb(' + a.map((v,i) => Math.round(v + (b[i]-v)*t)).join(',') + ')'; };
+  const [cr, cg, cb] = rgbOf(col), [ar, ag, ab] = rgbOf(ACC);
+  const rgbaCol = a => 'rgba(' + cr + ',' + cg + ',' + cb + ',' + a + ')';
+  const rgbaAcc = a => 'rgba(' + ar + ',' + ag + ',' + ab + ',' + a + ')';
+  const rgbaGl  = a => 'rgba(' + Math.round(ar*0.95) + ',' + Math.round(ag*0.62) + ',' + Math.round(ab*0.28) + ',' + a + ')';   // resplandor: dorado virado a naranja
+  const INK = ((0.299*ar + 0.587*ag + 0.114*ab)/255) > 0.55 ? '#0b1220' : '#ffffff';
+  const brillo = Math.min(1, Math.max(0, p.fnBrillo == null ? 0.7 : p.fnBrillo));
+  const velo   = Math.min(0.85, Math.max(0, p.fnVelo == null ? 0.35 : p.fnVelo));
+
+  const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d'); ctx.textBaseline = 'alphabetic';
+  const sp = px => { if('letterSpacing' in ctx) ctx.letterSpacing = px + 'px'; };
+  const sombra = on => { ctx.shadowColor = on ? 'rgba(0,0,0,.55)' : 'transparent'; ctx.shadowBlur = on ? 22 : 0; ctx.shadowOffsetY = 0; };
+  const rr = (x, y, w, h, r) => {
+    ctx.beginPath(); ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  };
+  const trunc = (txt, maxW) => {
+    if(ctx.measureText(txt).width <= maxW) return txt;
+    let t = txt;
+    while(t.length > 1 && ctx.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+    return t.trim() + '…';
+  };
+  const wrapLines = (txt, maxW, maxL) => {
+    const words = txt.split(/\s+/).filter(Boolean), out = []; let cur = '';
+    words.forEach(w => {
+      const t = cur ? cur + ' ' + w : w;
+      if(cur && ctx.measureText(t).width > maxW){ out.push(cur); cur = w; } else cur = t;
+    });
+    if(cur) out.push(cur);
+    if(out.length > maxL){ const keep = out.slice(0, maxL); keep[maxL - 1] = trunc(out.slice(maxL - 1).join(' '), maxW); return keep; }
+    return out;
+  };
+  // mayor tamaño (entre maxSz y minSz) con el que el texto entra en maxW; mk(sz) devuelve la fuente
+  const fitF = (txt, maxW, maxSz, minSz, mk, ls) => {
+    for(let sz = maxSz; sz >= minSz; sz -= 2){
+      ctx.font = mk(sz); sp(ls || 0);
+      const w = ctx.measureText(txt).width; sp(0);
+      if(w <= maxW) return sz;
+    }
+    return minSz;
+  };
+  const gold = (y0, y1) => {
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, mixc(ACC, '#ffffff', 0.32)); g.addColorStop(1, mixc(ACC, '#000000', 0.12));
+    return g;
+  };
+  const micro = (cx, cy, sz, c) => {
+    cy += sz*0.04;
+    ctx.save(); ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, sz*0.085);
+    rr(cx - sz*0.19, cy - sz*0.5, sz*0.38, sz*0.6, sz*0.19); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx, cy - sz*0.1, sz*0.3, 0, Math.PI, false); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy + sz*0.2); ctx.lineTo(cx, cy + sz*0.42);
+    ctx.moveTo(cx - sz*0.16, cy + sz*0.42); ctx.lineTo(cx + sz*0.16, cy + sz*0.42); ctx.stroke();
+    ctx.restore();
+  };
+  ctx.font = fBC(900, 100);
+  const capR = (ctx.measureText('H').actualBoundingBoxAscent || 70) / 100;      // alto de mayúscula por px (Barlow Condensed)
+  const capW = 0.7;                                                              // ídem para Barlow
+
+  const partidos = p.partidos || [];
+  const carte = p.diseno === 'cartelera';
+  const lift = p.margen ? 150 : 0;
+  const [foto, logoImg] = await Promise.all([
+    cargarImagenAsync(p.foto),
+    cvImgAsync((typeof getIdentidad === 'function' ? getIdentidad() : {}).logo)
+  ]);
+
+  // ── Azar fijo (la imagen sale igual cada vez que se genera) ──
+  let seed = 20261128 + partidos.length*7;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+  // ══════════ FONDO ══════════
+  ctx.fillStyle = col; ctx.fillRect(0, 0, W, H);
+  const lg0 = ctx.createLinearGradient(0, 0, 0, H);               // leve variación tonal del carbón
+  lg0.addColorStop(0, 'rgba(255,255,255,.04)'); lg0.addColorStop(0.5, 'rgba(0,0,0,0)'); lg0.addColorStop(1, 'rgba(0,0,0,.25)');
+  ctx.fillStyle = lg0; ctx.fillRect(0, 0, W, H);
+
+  if(foto){
+    const aTop = carte ? 0 : Math.round(H*0.34), aH = H - aTop;
+    const iw = foto.naturalWidth || foto.width || 1, ih = foto.naturalHeight || foto.height || 1;
+    const sc = Math.max(W/iw, aH/ih) * Math.max(1, p.zoom || 1);
+    const dw = iw*sc, dh = ih*sc;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, aTop, W, aH); ctx.clip();
+    const flt = p.fnFoto === 'bn' ? 'grayscale(1) contrast(1.15) brightness(0.85)'
+              : (p.fnFoto === 'color' ? 'contrast(1.1) saturate(1.1) brightness(0.9)' : 'contrast(1.12) saturate(0.55) brightness(0.85)');
+    try{ ctx.filter = flt; }catch(e){}
+    ctx.drawImage(foto, (W - dw)*(p.px == null ? 0.5 : p.px), aTop + (aH - dh)*(p.py == null ? 0.3 : p.py), dw, dh);
+    ctx.restore();
+    ctx.fillStyle = rgbaCol(carte ? Math.max(velo, 0.72) : velo); ctx.fillRect(0, aTop, W, aH);
+    if(!carte){                                                    // la foto emerge del carbón hacia abajo
+      const ft = ctx.createLinearGradient(0, aTop, 0, aTop + 520);
+      ft.addColorStop(0, rgbaCol(1)); ft.addColorStop(1, rgbaCol(0));
+      ctx.fillStyle = ft; ctx.fillRect(0, aTop, W, 520);
+    }
+    const fb = ctx.createLinearGradient(0, H*0.72, 0, H);          // y se oscurece al pie, donde va la radio
+    fb.addColorStop(0, rgbaCol(0)); fb.addColorStop(1, rgbaCol(0.88));
+    ctx.fillStyle = fb; ctx.fillRect(0, H*0.72, W, H*0.28);
+    [[0, 1], [W, -1]].forEach(([x, d]) => {                        // viñeta lateral
+      const sg = ctx.createLinearGradient(x, 0, x + d*W*0.28, 0);
+      sg.addColorStop(0, rgbaCol(0.55)); sg.addColorStop(1, rgbaCol(0));
+      ctx.fillStyle = sg; ctx.fillRect(0, aTop, W, aH);
+    });
+  } else if(logoImg){
+    const WS = 780;
+    ctx.save(); ctx.globalAlpha = 0.05; ctx.beginPath(); ctx.arc(CX, H*0.56, WS/2, 0, Math.PI*2); ctx.clip();
+    cvDrawEscudoImg(ctx, logoImg, CX - WS/2, H*0.56 - WS/2, WS); ctx.restore();
+  }
+
+  // resplandor dorado/naranja en los costados
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  [[-40, H*0.50], [W + 40, H*0.53]].forEach(([gx, gy]) => {
+    const g = ctx.createRadialGradient(gx, gy, 20, gx, gy, 780);
+    g.addColorStop(0, rgbaGl(0.60*brillo)); g.addColorStop(0.45, rgbaGl(0.20*brillo)); g.addColorStop(1, rgbaGl(0));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  });
+  ctx.restore();
+
+  // destellos (bokeh) dorados, más densos hacia los bordes
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const nB = Math.round(20 + 150*brillo);
+  for(let i = 0; i < nB; i++){
+    const borde = rnd() < 0.8;
+    const x = borde ? (rnd() < 0.5 ? Math.pow(rnd(), 1.8)*W*0.34 : W - Math.pow(rnd(), 1.8)*W*0.34) : rnd()*W;
+    const y = H*(0.22 + 0.72*Math.pow(rnd(), 0.9));
+    const big = rnd() < 0.12;
+    const r = big ? 14 + rnd()*34 : 1.5 + rnd()*5.5;
+    const a = Math.min(1, (big ? 0.10 + rnd()*0.14 : 0.35 + rnd()*0.55) * (0.5 + brillo*0.6));
+    const warm = rnd() < 0.35 ? '255,236,200' : (ar + ',' + ag + ',' + ab);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, 'rgba(' + warm + ',' + a + ')'); g.addColorStop(big ? 0.6 : 0.5, 'rgba(' + warm + ',' + (a*0.35) + ')'); g.addColorStop(1, 'rgba(' + warm + ',0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+
+  // grano fino sobre todo el fondo
+  try{
+    const gc = document.createElement('canvas'); gc.width = gc.height = 256;
+    const gg = gc.getContext('2d'), id = gg.createImageData(256, 256);
+    for(let i = 0; i < id.data.length; i += 4){ const v = rnd() < 0.5 ? 0 : 255; id.data[i] = id.data[i+1] = id.data[i+2] = v; id.data[i+3] = Math.round(rnd()*26); }
+    gg.putImageData(id, 0, 0);
+    ctx.save(); ctx.fillStyle = ctx.createPattern(gc, 'repeat'); ctx.fillRect(0, 0, W, H); ctx.restore();
+  }catch(e){}
+  const tv = ctx.createLinearGradient(0, 0, 0, H*0.18);
+  tv.addColorStop(0, 'rgba(0,0,0,.45)'); tv.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = tv; ctx.fillRect(0, 0, W, H*0.18);
+
+  // ══════════ PIEZAS REUTILIZABLES ══════════
+  const radio = (p.radio || '').toUpperCase(), frec = (p.frec || '').toUpperCase();
+  const dialTxt = ((p.dialTxt === undefined ? 'Escuchalo en vivo' : p.dialTxt) || '').toUpperCase();
+  const pie = (p.fnPie || '').trim();
+  const t1 = (p.t1 || '').toUpperCase(), t2 = (p.t2 || '').toUpperCase();
+
+  const escudo = async (nombre, x, y, size) => {
+    const img = await cvDrawEscudoPromise(nombre, size);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const hg = ctx.createRadialGradient(x + size/2, y + size/2, size*0.1, x + size/2, y + size/2, size*0.85);
+    hg.addColorStop(0, rgbaAcc(0.22*Math.max(0.35, brillo))); hg.addColorStop(1, rgbaAcc(0));
+    ctx.fillStyle = hg; ctx.fillRect(x - size*0.4, y - size*0.4, size*1.8, size*1.8); ctx.restore();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = Math.round(size*0.16); ctx.shadowOffsetY = Math.round(size*0.04);
+    if(!img){ cvEscudoFallback(ctx, nombre, x, y, size); }
+    else {
+      const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1, sc = Math.min(size/iw, size/ih);
+      ctx.drawImage(img, x + (size - iw*sc)/2, y + (size - ih*sc)/2, iw*sc, ih*sc);
+    }
+    ctx.restore();
+  };
+
+  // "LOCAL vs. VISITANTE" en dorado, con el "vs." más chico y claro; devuelve {sz, w}
+  const medirMatch = (a, b, z) => {
+    ctx.font = fBC(800, z); const wa = ctx.measureText(a).width, wb = ctx.measureText(b).width;
+    ctx.font = fBC(700, Math.round(z*0.55)); const wv = ctx.measureText('vs.').width, g = z*0.22;
+    return { wa, wb, wv, g, t: wa + wb + wv + g*2 };
+  };
+  const matchLine = (a, b, cx, base, maxW, maxSz, minSz) => {
+    let z = maxSz, m = medirMatch(a, b, z);
+    while(z > minSz && m.t > maxW){ z -= 2; m = medirMatch(a, b, z); }
+    if(m.t > maxW){                                                // último recurso: recorta los nombres
+      ctx.font = fBC(700, Math.round(z*0.55)); const wv = ctx.measureText('vs.').width, g = z*0.22;
+      const each = Math.max(60, (maxW - wv - g*2)/2); ctx.font = fBC(800, z); a = trunc(a, each); b = trunc(b, each); m = medirMatch(a, b, z);
+    }
+    const x0 = cx - m.t/2; ctx.textAlign = 'left';
+    ctx.font = fBC(800, z); ctx.fillStyle = gold(base - z*capR, base); ctx.fillText(a, x0, base);
+    ctx.font = fBC(700, Math.round(z*0.55)); ctx.fillStyle = mixc(ACC, '#ffffff', 0.45); ctx.fillText('vs.', x0 + m.wa + m.g, base);
+    ctx.font = fBC(800, z); ctx.fillStyle = gold(base - z*capR, base); ctx.fillText(b, x0 + m.wa + m.g*2 + m.wv, base);
+    return z;
+  };
+
+  // línea de datos con separadores cuadrados: segs = [{t, c}], centrada en cx; achica la letra y, si hace falta, recorta el último
+  const segLine = (segs, cx, base, maxW, maxSz, minSz, ls) => {
+    segs = segs.filter(s => s.t);
+    if(!segs.length) return 0;
+    const sqf = z => Math.max(6, Math.round(z*0.16)), gp = z => Math.round(z*0.5);
+    const total = z => { ctx.font = fBW(600, z); sp(ls); const w = segs.reduce((a, s) => a + ctx.measureText(s.t).width, 0) + (segs.length - 1)*(gp(z)*2 + sqf(z)); sp(0); return w; };
+    let z = maxSz; while(z > minSz && total(z) > maxW) z -= 2;
+    ctx.font = fBW(600, z); sp(ls);
+    if(total(z) > maxW && segs.length){ const last = segs[segs.length - 1]; const rest = total(z) - ctx.measureText(last.t).width; last.t = trunc(last.t, Math.max(40, maxW - rest)); }
+    const ws = segs.map(s => ctx.measureText(s.t).width);
+    let x = cx - (ws.reduce((a, b) => a + b, 0) + (segs.length - 1)*(gp(z)*2 + sqf(z)))/2;
+    ctx.textAlign = 'left';
+    segs.forEach((s, k) => {
+      ctx.fillStyle = s.c; ctx.fillText(s.t, x, base); x += ws[k];
+      if(k < segs.length - 1){ x += gp(z); ctx.fillStyle = ACC; ctx.fillRect(x, base - z*capW*0.5 - sqf(z)/2, sqf(z), sqf(z)); x += sqf(z) + gp(z); }
+    });
+    sp(0); return z;
+  };
+
+  // píldora dorada con micrófono (relato), centrada en cx
+  const pildora = (txt, cx, y, h, fsz, maxW) => {
+    ctx.font = fBW(600, fsz); sp(2);
+    const tw = Math.min(ctx.measureText(txt).width, maxW - h*1.5), bw = tw + h*1.5, x = cx - bw/2;
+    ctx.fillStyle = ACC; rr(x, y, bw, h, h/2); ctx.fill();
+    micro(x + h*0.5, y + h/2, h*0.7, INK);
+    ctx.fillStyle = INK; ctx.textAlign = 'left'; ctx.fillText(trunc(txt, tw), x + h*0.95, y + h/2 + fsz*0.34); sp(0);
+  };
+
+  // ══════════ PIE: radio + píldora + letra chica (de abajo hacia arriba) ══════════
+  const dibujarPie = () => {
+    let yb = H - 80 - lift;
+    if(pie){
+      ctx.font = fBW(300, 21);
+      const ls = wrapLines(pie, 900, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.textAlign = 'center';
+      ls.forEach((t, k) => ctx.fillText(t, CX, yb - (ls.length - 1 - k)*30));
+      yb = yb - (ls.length - 1)*30 - 21 - 46;
+    }
+    if(dialTxt){
+      const ph = 78; ctx.font = fBW(600, 28); sp(3);
+      const pw = Math.min(900, ctx.measureText(dialTxt).width + 96), px = (W - pw)/2, py = yb - ph;
+      ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 2.5; rr(px, py, pw, ph, 20); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(dialTxt, CX + 1.5, py + ph/2 + 28*0.34); sp(0);
+      yb = py - 56;
+    }
+    if(!radio && !frec) return yb + 56 - 20;
+    let rs = 130, wR = 0, wE = 0, wF = 0, gp = 34;
+    const medir = z => {
+      ctx.font = fBC(900, z); wR = radio ? ctx.measureText(radio).width : 0; wF = frec ? ctx.measureText(frec).width : 0;
+      ctx.font = fBW(600, Math.round(z*0.3)); wE = (radio && frec) ? ctx.measureText('EN').width : 0;
+      return wR + wF + (wE ? wE + gp*2 : 0);
+    };
+    while(rs > 50 && medir(rs) > 900) rs -= 2;
+    const tot = medir(rs); let x = CX - tot/2;
+    sombra(true); ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
+    if(radio){ ctx.font = fBC(900, rs); ctx.fillText(radio, x, yb); x += wR; }
+    if(wE){ x += gp; ctx.font = fBW(600, Math.round(rs*0.3)); ctx.fillStyle = gold(yb - rs*capR, yb); ctx.fillText('EN', x, yb); x += wE + gp; }
+    if(frec){ ctx.font = fBC(900, rs); ctx.fillStyle = '#ffffff'; ctx.fillText(frec, x, yb); }
+    sombra(false);
+    return yb - rs*capR - 20;
+  };
+  const footerTop = dibujarPie();
+
+  // ══════════ CABECERA: RADIO | logo de la liga ══════════
+  const brandCy = 200, logoSz = 118;
+  const hasR = !!(radio || frec);
+  if(hasR || logoImg){
+    const rsz = 92, frSz = 30;
+    ctx.font = fBC(900, rsz); const wRb = radio ? ctx.measureText(radio).width : 0;
+    ctx.font = fBW(600, frSz); sp(5); const wFb = frec ? ctx.measureText(frec).width : 0; sp(0);
+    const wBlock = Math.max(wRb, wFb), sepGap = 44;
+    const total = (hasR ? wBlock : 0) + (hasR && logoImg ? sepGap*2 + 2 : 0) + (logoImg ? logoSz : 0);
+    let x0 = CX - total/2;
+    if(hasR){
+      const hBlock = (radio ? rsz*capR : 0) + (radio && frec ? 18 : 0) + (frec ? frSz*capW : 0);
+      let yT = brandCy - hBlock/2;
+      sombra(true); ctx.textAlign = 'center';
+      if(radio){ ctx.font = fBC(900, rsz); ctx.fillStyle = '#ffffff'; ctx.fillText(radio, x0 + wBlock/2, yT + rsz*capR); yT += rsz*capR + 18; }
+      if(frec){ ctx.font = fBW(600, frSz); sp(5); ctx.fillStyle = gold(yT, yT + frSz*capW); ctx.fillText(frec, x0 + wBlock/2 + 2.5, yT + frSz*capW); sp(0); }
+      sombra(false);
+      x0 += wBlock;
+      if(logoImg){ x0 += sepGap; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillRect(x0, brandCy - 56, 2, 112); x0 += 2 + sepGap; }
+    }
+    if(logoImg) cvDrawEscudoImg(ctx, logoImg, x0, brandCy - logoSz/2, logoSz);
+  }
+
+  // ══════════ ANTETÍTULO + TITULAR ══════════
+  let y = brandCy + 62 + 95;
+  const pre = (p.pre === undefined ? '' : p.pre).toUpperCase();
+  if(pre){
+    const ksz = fitF(pre, 940, 50, 24, s => fBW(300, s), 9);
+    ctx.font = fBW(300, ksz); sp(9); ctx.textAlign = 'center'; ctx.fillStyle = gold(y - ksz*capW, y);
+    ctx.fillText(pre, CX + 4.5, y); sp(0);
+  } else y -= 30;
+  const titleTop = y + 54;
+
+  const tl = [t1, t2].filter(Boolean); if(!tl.length) tl.push(carte ? 'LA CARTELERA' : 'EL PARTIDO');
+  const dibujarTitular = (capMax) => {
+    const caps = tl.length === 1 ? [capMax] : [capMax*0.78, capMax*0.5];
+    let yy = titleTop; sombra(true); ctx.textAlign = 'center';
+    tl.forEach((t, k) => {
+      const sz = Math.min(Math.floor(caps[k]/capR), fitF(t, 960, 500, 50, s => fBC(900, s), 0));
+      yy += sz*capR; ctx.font = fBC(900, sz);
+      ctx.fillStyle = (tl.length === 2 && k === 1) ? gold(yy - sz*capR, yy) : '#ffffff';
+      ctx.fillText(t, CX, yy); yy += sz*capR*0.2;
+    });
+    sombra(false);
+    return yy;
+  };
+
+  if(!carte){
+    // ═══ DISEÑO "PARTIDO" ═══
+    const m = partidos[0];
+    const nL = (m.local || '').toUpperCase(), nV = (m.visit || '').toUpperCase();
+    const useCrest = p.fnEscudos !== false, cs = 236;
+    const hasCenter = !!(m.estadio || m.nota || m.relato);
+    const cw = useCrest ? (hasCenter ? W - 2*ML - 2*cs - 48 : 0) : 940;
+
+    // bloque central (estadio, nota, relato) con su alto, para reservar lugar
+    const centro = (() => {
+      const items = [];
+      if(m.estadio){ ctx.font = fBW(600, 30); sp(2); const ls = wrapLines(m.estadio.toUpperCase(), cw, 2); sp(0); items.push({ k:'est', ls, h: ls.length*40 }); }
+      if(m.nota){ const z = fitF(m.nota.toUpperCase(), cw, 46, 26, s => fBC(800, s), 1); items.push({ k:'nota', z, h: z*capR + 8 }); }
+      if(m.relato) items.push({ k:'rel', h: 52 });
+      const h = items.reduce((a, i) => a + i.h, 0) + Math.max(0, items.length - 1)*20;
+      return { items, h, draw: (cx, top) => {
+        let yy = top; sombra(true);
+        items.forEach(i => {
+          if(i.k === 'est'){ ctx.font = fBW(600, 30); sp(2); ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.textAlign = 'center'; i.ls.forEach((t, k2) => ctx.fillText(t, cx + 1, yy + 30 + k2*40)); sp(0); }
+          else if(i.k === 'nota'){ ctx.font = fBC(800, i.z); sp(1); ctx.fillStyle = gold(yy, yy + i.z*capR); ctx.textAlign = 'center'; ctx.fillText(m.nota.toUpperCase(), cx + 0.5, yy + i.z*capR); sp(0); }
+          else { sombra(false); pildora(m.relator ? 'RELATA ' + m.relator.toUpperCase() : 'CON RELATO', cx, yy, 52, 24, cw || 600); sombra(true); }
+          yy += i.h + 20;
+        });
+        sombra(false);
+      } };
+    })();
+
+    const reservado = 36 + 78 + 46 + 44 + 60 + Math.max(useCrest ? cs : 0, centro.h) + 40;
+    const capMax = Math.max(120, Math.min(290, footerTop - 40 - titleTop - reservado));
+    y = dibujarTitular(capMax);
+
+    // enfrentamiento
+    y += 36;
+    const m60 = medirMatch(nL, nV, 60);
+    if(m60.t > 960){
+      const z = Math.min(fitF(nL, 960, 100, 40, s => fBC(800, s), 0), fitF(nV, 960, 100, 40, s => fBC(800, s), 0));
+      sombra(true); ctx.textAlign = 'center';
+      y += z*capR; ctx.font = fBC(800, z); ctx.fillStyle = gold(y - z*capR, y); ctx.fillText(nL, CX, y);
+      y += z*0.34 + z*0.4*capR; ctx.font = fBC(700, Math.round(z*0.55)); ctx.fillStyle = mixc(ACC, '#ffffff', 0.45); ctx.fillText('vs.', CX, y);
+      y += z*0.34 + z*capR; ctx.font = fBC(800, z); ctx.fillStyle = gold(y - z*capR, y); ctx.fillText(nV, CX, y);
+      sombra(false);
+    } else {
+      y += 112*capR;
+      sombra(true); matchLine(nL, nV, CX, y, 960, 112, 60); sombra(false);
+    }
+
+    // fecha y hora
+    const dia = (m.dia || '').toUpperCase(), horaTxt = _promoHoraTxt(m.hora);
+    if(dia || horaTxt){
+      y += 46 + 56*capW;
+      sombra(true); segLine([{ t: dia, c: '#ffffff' }, { t: horaTxt, c: ACC }], CX, y, 940, 56, 30, 4); sombra(false);
+    }
+
+    // escudos con el bloque central entre medio
+    y += 60;
+    if(useCrest){
+      const xl = hasCenter ? ML : CX - cs - 60, xr = hasCenter ? W - ML - cs : CX + 60;
+      await escudo(m.local, xl, y, cs); await escudo(m.visit, xr, y, cs);
+      if(hasCenter) centro.draw(CX, y + (cs - centro.h)/2);
+    } else if(hasCenter){
+      centro.draw(CX, y);
+    }
+
+  } else {
+    // ═══ DISEÑO "CARTELERA" ═══
+    let items = partidos.slice();
+    if(p.relatoPrimero) items = items.filter(m => m.relato).concat(items.filter(m => !m.relato));
+    const n = items.length;
+    const yT = dibujarTitular(n > 4 ? 120 : 170);
+    const listTop = yT + 50, listBottom = Math.max(listTop + 200, footerTop - 36);
+    const pesos = items.map(m => m.relato ? 1.3 : 1), sumP = pesos.reduce((a, b) => a + b, 0);
+    const hUnit = Math.min(250, (listBottom - listTop)/sumP);
+    const total = hUnit*sumP;
+    let yRow = listTop + ((listBottom - listTop) - total)/2;
+    const useCrest = p.fnEscudos !== false;
+    for(let i = 0; i < n; i++){
+      const m = items[i], dest = !!m.relato, h = hUnit*pesos[i], y0 = yRow; yRow += h;
+      const cs = useCrest ? Math.round(Math.min(h*0.68, 170)) : 0;
+      if(dest){
+        ctx.save(); rr(ML - 16, y0 + 4, W - 2*ML + 32, h - 8, 22); ctx.clip();
+        ctx.fillStyle = rgbaAcc(0.12); ctx.fillRect(0, y0, W, h);
+        ctx.fillStyle = ACC; ctx.fillRect(ML - 16, y0, 7, h); ctx.restore();
+      }
+      ctx.fillStyle = rgbaAcc(i === 0 ? 0.75 : 0.35); ctx.fillRect(ML, y0, W - 2*ML, 2);
+      const cyc = y0 + h/2;
+      if(useCrest){ await escudo(m.local, ML + (dest ? 8 : 0), cyc - cs/2, cs); await escudo(m.visit, MR - cs - (dest ? 8 : 0), cyc - cs/2, cs); }
+      const cwR = W - 2*ML - 2*cs - (useCrest ? 56 : 0), cxR = CX;
+      const nsz = Math.max(28, Math.min(84, Math.round(h*0.32))), dsz = Math.max(18, Math.min(36, Math.round(h*0.15)));
+      const pillH = dest ? Math.max(24, Math.min(40, Math.round(h*0.17))) : 0, g = h*0.07;
+      const bh = nsz*capR + g + dsz*capW + (dest ? g + pillH : 0);
+      let yy = cyc - bh/2 + nsz*capR;
+      sombra(true);
+      matchLine((m.local || '').toUpperCase(), (m.visit || '').toUpperCase(), cxR, yy, cwR, nsz, 26);
+      yy += g + dsz*capW;
+      segLine([{ t: (m.dia || '').toUpperCase(), c: '#ffffff' }, { t: _promoHoraTxt(m.hora), c: ACC },
+               { t: (m.estadio || '').toUpperCase(), c: 'rgba(255,255,255,.78)' }, { t: (m.nota || '').toUpperCase(), c: ACC }], cxR, yy, cwR, dsz, 16, 2);
+      sombra(false);
+      if(dest){ yy += g; pildora(m.relator ? 'RELATA ' + m.relator.toUpperCase() : 'CON RELATO', cxR, yy, pillH, Math.round(pillH*0.46), cwR); }
     }
   }
   ctx.textAlign = 'left';
