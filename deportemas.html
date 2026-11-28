@@ -6033,7 +6033,7 @@ table.posiciones td:nth-child(8){
               <label style="font-size:10px">Oscuridad de la foto: <span id="promo7-fn-velo-v">35</span>%</label>
               <input type="range" id="promo7-fn-velo" min="0" max="85" value="35" style="width:100%" oninput="document.getElementById('promo7-fn-velo-v').textContent=this.value"/>
             </div>
-            <div class="form-group"><label><input type="checkbox" id="promo7-fn-escudos" checked style="width:auto;margin-right:6px;vertical-align:middle"/>Mostrar los escudos de los equipos</label></div>
+            <div class="form-group"><label><input type="checkbox" id="promo7-fn-escudos" style="width:auto;margin-right:6px;vertical-align:middle"/>Mostrar los escudos de los equipos</label></div>
             <div class="form-group"><label>Letra chica al pie (opcional)</label>
               <input type="text" id="promo7-fn-pie" maxlength="220" placeholder="Ej: Seguí toda la cobertura en deportemas.pages.dev"/>
             </div>
@@ -16923,7 +16923,7 @@ function promoGenerarRadio(){
     estilo: val('promo7-estilo') === 'md' ? 'md' : (val('promo7-estilo') === 'final' ? 'final' : 'clasico'),
     fnColor: val('promo7-fn-color') || '#14171a', fnAcento: val('promo7-fn-acento') || '#f3b663', fnFoto: val('promo7-fn-foto') || 'sutil',
     fnBrillo: num('promo7-fn-brillo',70)/100, fnVelo: num('promo7-fn-velo',35)/100,
-    fnEscudos: !!(document.getElementById('promo7-fn-escudos')||{checked:true}).checked, fnPie: val('promo7-fn-pie'),
+    fnEscudos: !!(document.getElementById('promo7-fn-escudos')||{checked:false}).checked, fnPie: val('promo7-fn-pie'),
     mdColor: val('promo7-md-color') || '#0f2a1e', mdEscudos: val('promo7-md-escudos') || 'color',
     mdAcento: val('promo7-md-acento') || '#74acdf', mdVelo: num('promo7-md-velo',30)/100,
   };
@@ -17787,7 +17787,7 @@ async function generarImagenPromoRadioFinal(p){
   }catch(e){}
   try{ await document.fonts.ready; }catch(e){}
 
-  const W = 1080, H = 1920, CX = W/2, ML = 70, MR = W - 70;
+  const W = 1080, H = 1920, CX = W/2, ML = 95, MR = W - 95, MW = W - 2*95;   // margen lateral de 95 px (zona segura de historias)
   const BC = '"Barlow Condensed", "Anton", "Bebas Neue", Impact, "Arial Narrow", sans-serif';   // titulares: condensada, cursiva, pesada
   const BW = '"Barlow", "DM Sans", Arial, sans-serif';                                          // textos: cursiva más ancha
   const fBC = (w, sz) => 'italic ' + w + ' ' + sz + 'px ' + BC;
@@ -17892,9 +17892,9 @@ async function generarImagenPromoRadioFinal(p){
       ft.addColorStop(0, rgbaCol(1)); ft.addColorStop(1, rgbaCol(0));
       ctx.fillStyle = ft; ctx.fillRect(0, aTop, W, 520);
     }
-    const fb = ctx.createLinearGradient(0, H*0.72, 0, H);          // y se oscurece al pie, donde va la radio
-    fb.addColorStop(0, rgbaCol(0)); fb.addColorStop(1, rgbaCol(0.88));
-    ctx.fillStyle = fb; ctx.fillRect(0, H*0.72, W, H*0.28);
+    const fb = ctx.createLinearGradient(0, H*0.60, 0, H);          // y se oscurece al pie, donde va la radio
+    fb.addColorStop(0, rgbaCol(0)); fb.addColorStop(0.45, rgbaCol(0.55)); fb.addColorStop(0.75, rgbaCol(0.88)); fb.addColorStop(1, rgbaCol(0.97));
+    ctx.fillStyle = fb; ctx.fillRect(0, H*0.60, W, H*0.40);
     [[0, 1], [W, -1]].forEach(([x, d]) => {                        // viñeta lateral
       const sg = ctx.createLinearGradient(x, 0, x + d*W*0.28, 0);
       sg.addColorStop(0, rgbaCol(0.55)); sg.addColorStop(1, rgbaCol(0));
@@ -17922,6 +17922,7 @@ async function generarImagenPromoRadioFinal(p){
     const borde = rnd() < 0.8;
     const x = borde ? (rnd() < 0.5 ? Math.pow(rnd(), 1.8)*W*0.34 : W - Math.pow(rnd(), 1.8)*W*0.34) : rnd()*W;
     const y = H*(0.22 + 0.72*Math.pow(rnd(), 0.9));
+    if(foto && x > W*0.2 && x < W*0.8 && y > H*0.30) continue;      // sin destellos sobre la cara / el centro de la foto
     const big = rnd() < 0.12;
     const r = big ? 14 + rnd()*34 : 1.5 + rnd()*5.5;
     const a = Math.min(1, (big ? 0.10 + rnd()*0.14 : 0.35 + rnd()*0.55) * (0.5 + brillo*0.6));
@@ -18018,14 +18019,14 @@ async function generarImagenPromoRadioFinal(p){
     let yb = H - 80 - lift;
     if(pie){
       ctx.font = fBW(300, 21);
-      const ls = wrapLines(pie, 900, 3);
+      const ls = wrapLines(pie, MW - 30, 3);
       ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.textAlign = 'center';
       ls.forEach((t, k) => ctx.fillText(t, CX, yb - (ls.length - 1 - k)*30));
       yb = yb - (ls.length - 1)*30 - 21 - 46;
     }
     if(dialTxt){
       const ph = 78; ctx.font = fBW(600, 28); sp(3);
-      const pw = Math.min(900, ctx.measureText(dialTxt).width + 96), px = (W - pw)/2, py = yb - ph;
+      const pw = Math.min(MW, ctx.measureText(dialTxt).width + 96), px = (W - pw)/2, py = yb - ph;
       ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.lineWidth = 2.5; rr(px, py, pw, ph, 20); ctx.stroke();
       ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(dialTxt, CX + 1.5, py + ph/2 + 28*0.34); sp(0);
       yb = py - 56;
@@ -18037,7 +18038,7 @@ async function generarImagenPromoRadioFinal(p){
       ctx.font = fBW(600, Math.round(z*0.3)); wE = (radio && frec) ? ctx.measureText('EN').width : 0;
       return wR + wF + (wE ? wE + gp*2 : 0);
     };
-    while(rs > 50 && medir(rs) > 900) rs -= 2;
+    while(rs > 50 && medir(rs) > MW) rs -= 2;
     const tot = medir(rs); let x = CX - tot/2;
     sombra(true); ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff';
     if(radio){ ctx.font = fBC(900, rs); ctx.fillText(radio, x, yb); x += wR; }
@@ -18075,7 +18076,7 @@ async function generarImagenPromoRadioFinal(p){
   let y = brandCy + 62 + 95;
   const pre = (p.pre === undefined ? '' : p.pre).toUpperCase();
   if(pre){
-    const ksz = fitF(pre, 940, 50, 24, s => fBW(300, s), 9);
+    const ksz = fitF(pre, MW, 50, 24, s => fBW(300, s), 9);
     ctx.font = fBW(300, ksz); sp(9); ctx.textAlign = 'center'; ctx.fillStyle = gold(y - ksz*capW, y);
     ctx.fillText(pre, CX + 4.5, y); sp(0);
   } else y -= 30;
@@ -18086,7 +18087,7 @@ async function generarImagenPromoRadioFinal(p){
     const caps = tl.length === 1 ? [capMax] : [capMax*0.78, capMax*0.5];
     let yy = titleTop; sombra(true); ctx.textAlign = 'center';
     tl.forEach((t, k) => {
-      const sz = Math.min(Math.floor(caps[k]/capR), fitF(t, 960, 500, 50, s => fBC(900, s), 0));
+      const sz = Math.min(Math.floor(caps[k]/capR), fitF(t, MW, 500, 50, s => fBC(900, s), 0));
       yy += sz*capR; ctx.font = fBC(900, sz);
       ctx.fillStyle = (tl.length === 2 && k === 1) ? gold(yy - sz*capR, yy) : '#ffffff';
       ctx.fillText(t, CX, yy); yy += sz*capR*0.2;
@@ -18099,9 +18100,9 @@ async function generarImagenPromoRadioFinal(p){
     // ═══ DISEÑO "PARTIDO" ═══
     const m = partidos[0];
     const nL = (m.local || '').toUpperCase(), nV = (m.visit || '').toUpperCase();
-    const useCrest = p.fnEscudos !== false, cs = 236;
+    const useCrest = p.fnEscudos === true, cs = 236;
     const hasCenter = !!(m.estadio || m.nota || m.relato);
-    const cw = useCrest ? (hasCenter ? W - 2*ML - 2*cs - 48 : 0) : 940;
+    const cw = useCrest ? (hasCenter ? W - 2*ML - 2*cs - 48 : 0) : MW;
 
     // bloque central (estadio, nota, relato) con su alto, para reservar lugar
     const centro = (() => {
@@ -18129,8 +18130,8 @@ async function generarImagenPromoRadioFinal(p){
     // enfrentamiento
     y += 36;
     const m60 = medirMatch(nL, nV, 60);
-    if(m60.t > 960){
-      const z = Math.min(fitF(nL, 960, 100, 40, s => fBC(800, s), 0), fitF(nV, 960, 100, 40, s => fBC(800, s), 0));
+    if(m60.t > MW){
+      const z = Math.min(fitF(nL, MW, 100, 40, s => fBC(800, s), 0), fitF(nV, MW, 100, 40, s => fBC(800, s), 0));
       sombra(true); ctx.textAlign = 'center';
       y += z*capR; ctx.font = fBC(800, z); ctx.fillStyle = gold(y - z*capR, y); ctx.fillText(nL, CX, y);
       y += z*0.34 + z*0.4*capR; ctx.font = fBC(700, Math.round(z*0.55)); ctx.fillStyle = mixc(ACC, '#ffffff', 0.45); ctx.fillText('vs.', CX, y);
@@ -18138,14 +18139,14 @@ async function generarImagenPromoRadioFinal(p){
       sombra(false);
     } else {
       y += 112*capR;
-      sombra(true); matchLine(nL, nV, CX, y, 960, 112, 60); sombra(false);
+      sombra(true); matchLine(nL, nV, CX, y, MW, 112, 60); sombra(false);
     }
 
     // fecha y hora
     const dia = (m.dia || '').toUpperCase(), horaTxt = _promoHoraTxt(m.hora);
     if(dia || horaTxt){
       y += 46 + 56*capW;
-      sombra(true); segLine([{ t: dia, c: '#ffffff' }, { t: horaTxt, c: ACC }], CX, y, 940, 56, 30, 4); sombra(false);
+      sombra(true); segLine([{ t: dia, c: '#ffffff' }, { t: horaTxt, c: ACC }], CX, y, MW, 56, 30, 4); sombra(false);
     }
 
     // escudos con el bloque central entre medio
@@ -18169,7 +18170,7 @@ async function generarImagenPromoRadioFinal(p){
     const hUnit = Math.min(250, (listBottom - listTop)/sumP);
     const total = hUnit*sumP;
     let yRow = listTop + ((listBottom - listTop) - total)/2;
-    const useCrest = p.fnEscudos !== false;
+    const useCrest = p.fnEscudos === true;
     for(let i = 0; i < n; i++){
       const m = items[i], dest = !!m.relato, h = hUnit*pesos[i], y0 = yRow; yRow += h;
       const cs = useCrest ? Math.round(Math.min(h*0.68, 170)) : 0;
