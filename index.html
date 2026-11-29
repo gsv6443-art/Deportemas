@@ -741,7 +741,7 @@
     if(fbActasSan)       { localStorage.setItem(ACTAS_SAN_KEY,      JSON.stringify(fbActasSan)); }
     if(fbPubs)      { localStorage.setItem('lrr_publicidad', JSON.stringify(fbPubs)); }
     if(fbFichas)    { localStorage.setItem('lrr_fichas',    JSON.stringify(fbFichas)); }
-    if(fbCronos)    { localStorage.setItem('lrr_cronos',    JSON.stringify(fbCronos)); }
+    if(fbCronos)    { if(typeof aplicarCronosRemotos==='function') aplicarCronosRemotos(fbCronos); else { try{ localStorage.setItem('lrr_cronos', JSON.stringify(fbCronos)); }catch(e){} } }
     if(fbDM)        { localStorage.setItem('lrr_deportemas',JSON.stringify(fbDM)); if(typeof renderFooter==='function') renderFooter(); }
     else {
       // Esta consulta puntual (radio + redes sociales) no llegó a tiempo
@@ -840,7 +840,12 @@
     });
     // Suscribir cambios en tiempo real a cronómetros
     window._fb.listen('cronos', fbVal => {
-      if(fbVal) localStorage.setItem('lrr_cronos', JSON.stringify(fbVal));
+      if(!fbVal) return;
+      // Ignorar el eco de lo que esta misma pestaña acaba de guardar (si no, un snapshot
+      // viejo podía pisar el cronómetro recién iniciado y dejarlo "sin arrancar")
+      if(window._fbEscribiendoCronos) return;
+      if(typeof aplicarCronosRemotos==='function') aplicarCronosRemotos(fbVal);
+      else { try{ localStorage.setItem('lrr_cronos', JSON.stringify(fbVal)); }catch(e){} }
     });
     // Suscribir cambios en tiempo real a publicidades
     window._fb.listen('pubs', fbVal => {
@@ -1561,6 +1566,12 @@ nav a.active{
 }
 .btn-crono-periodo.activo{background:rgba(201,162,39,.3);border-color:var(--dorado);color:var(--dorado);}
 .btn-crono-periodo:hover{background:rgba(201,162,39,.25);}
+/* Celular: botones del cronómetro más grandes y sin demora de doble toque */
+.btn-crono,.btn-crono-periodo{touch-action:manipulation;-webkit-tap-highlight-color:rgba(231,76,60,.3);}
+@media (pointer:coarse){
+  .crono-admin-controls{gap:8px;}
+  .btn-crono,.btn-crono-periodo{padding:10px 16px;font-size:13px;min-height:42px;}
+}
 
 /* TABLA POSICIONES */
 .tabla-wrap{overflow-x:auto;}
@@ -12500,8 +12511,43 @@ function edQuitarFotoGol(){
 // Almacena el estado de cada cronómetro: { inicio: timestamp, corriendo: bool, base: segundos }
 // Se guarda en localStorage bajo la clave lrr_cronos
 const CRONOS_KEY = 'lrr_cronos';
-function getCronos(){ try{ return JSON.parse(localStorage.getItem(CRONOS_KEY))||{}; }catch(e){ return {}; } }
-function saveCronos(c){ localStorage.setItem(CRONOS_KEY, JSON.stringify(c)); if(window._fb) window._fb.set('cronos',c); }
+// Copia en memoria: es la fuente de verdad durante la sesión. Antes el estado vivía SOLO en localStorage
+// y, en el celular, si el almacenamiento estaba lleno el guardado fallaba y el botón "Iniciar" no hacía nada.
+var _cronosMem = null;
+function _leerCronosLS(){ try{ return JSON.parse(localStorage.getItem(CRONOS_KEY))||{}; }catch(e){ return {}; } }
+function getCronos(){ if(_cronosMem === null) _cronosMem = _leerCronosLS(); return _cronosMem; }
+function _avisoCrono(msg){
+  const ahora = Date.now();
+  if(window._cronoUltAviso && ahora - window._cronoUltAviso < 20000) return;   // no insistir más de 1 vez cada 20 s
+  window._cronoUltAviso = ahora; alert(msg);
+}
+function saveCronos(c){
+  _cronosMem = c;
+  try{ localStorage.setItem(CRONOS_KEY, JSON.stringify(c)); }
+  catch(e){ console.warn('Cronómetro: no se pudo cachear en localStorage (espacio lleno). Sigue funcionando en memoria y en el servidor.', e); }
+  if(window._fb){
+    window._fbEscribiendoCronos = true;
+    clearTimeout(window._fbCronosTimer);
+    const liberar = () => { window._fbCronosTimer = setTimeout(()=>{ window._fbEscribiendoCronos = false; }, 3000); };
+    window._fb.set('cronos', c).then(ok => {
+      liberar();
+      if(ok === false) _avisoCrono('⚠ El cronómetro cambió en este dispositivo, pero NO se pudo sincronizar con el servidor, así que el público no lo va a ver. Revisá tu conexión a internet y que tu sesión de administrador siga activa (probá cerrar sesión y volver a entrar).');
+    }).catch(()=>{ liberar(); });
+  } else if(window._fbUser){
+    _avisoCrono('⚠ No hay conexión con el servidor: el cronómetro solo cambió en este dispositivo.');
+  }
+}
+// Estado que llega del servidor (carga inicial o cambio hecho desde otro dispositivo)
+function aplicarCronosRemotos(val){
+  if(!val) return;
+  const firma = o => JSON.stringify(Object.keys(o||{}).sort().map(k => [k, !!(o[k] && o[k].corriendo)]));
+  const cambio = firma(_cronosMem) !== firma(val);
+  _cronosMem = val;
+  try{ localStorage.setItem(CRONOS_KEY, JSON.stringify(val)); }catch(e){}
+  if(Object.values(val).some(x => x && x.corriendo)) arrancarTickGlobal();
+  const lista = document.getElementById('lista-partidos');
+  if(cambio && lista && lista.offsetParent !== null && typeof renderAdminListas === 'function'){ try{ renderAdminListas(); }catch(e){} }
+}
 
 /** Devuelve los segundos transcurridos para un partido */
 function cronoSegundos(pid){
@@ -12512,28 +12558,36 @@ function cronoSegundos(pid){
 }
 
 function cronoIniciar(pid){
-  const cronos = getCronos();
-  const base = cronos[pid] ? cronos[pid].base : 0;
-  cronos[pid] = { corriendo: true, inicio: Date.now(), base };
-  saveCronos(cronos);
-  arrancarTickGlobal();
-  renderAdminListas();
+  try{
+    pid = String(pid);
+    const cronos = getCronos();
+    const base = cronos[pid] ? (cronos[pid].base || 0) : 0;
+    cronos[pid] = { corriendo: true, inicio: Date.now(), base };
+    saveCronos(cronos);
+    arrancarTickGlobal();
+  }catch(e){ console.error('cronoIniciar', e); alert('⚠ No se pudo iniciar el cronómetro: ' + (e && e.message || e)); }
+  try{ renderAdminListas(); }catch(e){ console.error(e); }
 }
 
 function cronoPausar(pid){
-  const cronos = getCronos();
-  if(!cronos[pid]) return;
-  cronos[pid].base = cronoSegundos(pid);
-  cronos[pid].corriendo = false;
-  saveCronos(cronos);
-  renderAdminListas();
+  try{
+    pid = String(pid);
+    const cronos = getCronos();
+    if(!cronos[pid]) return;
+    cronos[pid].base = cronoSegundos(pid);
+    cronos[pid].corriendo = false;
+    saveCronos(cronos);
+  }catch(e){ console.error('cronoPausar', e); alert('⚠ No se pudo pausar el cronómetro: ' + (e && e.message || e)); }
+  try{ renderAdminListas(); }catch(e){ console.error(e); }
 }
 
 function cronoReset(pid){
-  const cronos = getCronos();
-  delete cronos[pid];
-  saveCronos(cronos);
-  renderAdminListas();
+  try{
+    const cronos = getCronos();
+    delete cronos[String(pid)];
+    saveCronos(cronos);
+  }catch(e){ console.error('cronoReset', e); alert('⚠ No se pudo reiniciar el cronómetro: ' + (e && e.message || e)); }
+  try{ renderAdminListas(); }catch(e){ console.error(e); }
 }
 
 function cronoCambiarPeriodo(partidoId, periodo){
