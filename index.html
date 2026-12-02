@@ -3766,6 +3766,7 @@ table.posiciones td:nth-child(8){
           <div class="form-group"><label>Colores</label><input type="text" id="fc-colores" placeholder="Ej: Rojo y blanco"/></div>
           <div class="form-group"><label>Barrio / Ciudad</label><input type="text" id="fc-ciudad" placeholder="Ej: Río Tercero"/></div>
         </div>
+        <div class="form-group"><label>Ubicación en el mapa (lat, lon) — opcional</label><input type="text" id="fc-mapa" placeholder="Ej: -32.173, -64.114 — si la dejás vacía, el mapa usa el Barrio / Ciudad"/></div>
         <div class="form-row">
           <div class="form-group"><label>Entrenador / DT</label><input type="text" id="fc-dt" placeholder="Nombre y apellido"/></div>
           <div class="form-group"><label>Presidente</label><input type="text" id="fc-presidente" placeholder="Nombre y apellido"/></div>
@@ -5620,8 +5621,30 @@ table.posiciones td:nth-child(8){
             </div>
             <div class="form-group"><label style="display:flex;align-items:center;gap:8px;text-transform:none">
               <input type="checkbox" id="promoR-mapa-auto" checked onchange="_mapaOpt()" style="width:auto"/> Sumar automáticamente los departamentos donde haya clubes</label></div>
+            <div class="form-group"><label>Rótulo junto a cada punto del mapa</label>
+              <select id="promoR-mapa-rotmodo" onchange="_mapaOpt()">
+                <option value="nada">Sin rótulo</option>
+                <option value="localidad">Nombre de la localidad</option>
+                <option value="estadio">Nombre del estadio / cancha (de la ficha del club; si no tiene, la localidad)</option>
+              </select>
+            </div>
             <div class="form-group"><label style="display:flex;align-items:center;gap:8px;text-transform:none">
-              <input type="checkbox" id="promoR-mapa-rot" onchange="_mapaOpt()" style="width:auto"/> Escribir el nombre de cada localidad en el mapa</label></div>
+              <input type="checkbox" id="promoR-mapa-stats" checked onchange="_mapaOpt()" style="width:auto"/> Línea de datos bajo el título (clubes · localidades · departamentos; con partido destacado se reemplaza por el partido)</label></div>
+            <div class="form-group"><label>Partido destacado (opcional: el resto de los clubes se apaga)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <select id="promoR-mapa-da" onchange="_mapaOpt()" style="flex:1 1 150px"></select>
+                <select id="promoR-mapa-db" onchange="_mapaOpt()" style="flex:1 1 150px"></select>
+              </div>
+              <label style="display:flex;align-items:center;gap:8px;text-transform:none;margin-top:6px">
+                <input type="checkbox" id="promoR-mapa-dist" checked onchange="_mapaOpt()" style="width:auto"/> Mostrar la distancia entre las dos localidades</label>
+            </div>
+            <div class="form-group"><label>Ubicación de la radio (opcional: pone una chincheta con micrófono)</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <input type="text" id="promoR-mapa-rnom" placeholder="Nombre (ej: LV26)" onchange="_mapaOpt()" style="flex:1 1 120px;min-width:0"/>
+                <input type="text" id="promoR-mapa-rloc" list="promoR-mapa-loc" placeholder="Localidad" onchange="_mapaRadioLoc()" style="flex:1 1 150px;min-width:0"/>
+                <input type="text" id="promoR-mapa-rco" placeholder="Lat, Lon" onchange="_mapaRadioCoords()" style="flex:1 1 160px;min-width:0"/>
+              </div>
+            </div>
             <div class="form-group"><label style="display:flex;align-items:center;gap:8px;text-transform:none">
               <input type="checkbox" id="promoR-mapa-rotdep" checked onchange="_mapaOpt()" style="width:auto"/> Escribir el nombre de los departamentos (Tercero Arriba, Calamuchita…)</label></div>
             <div class="form-group"><label>Ubicación de cada club</label>
@@ -10634,6 +10657,7 @@ function cargarFichaEnForm(){
   document.getElementById('fc-estadio').value    = f.estadio    || '';
   document.getElementById('fc-colores').value    = f.colores    || '';
   document.getElementById('fc-ciudad').value     = f.ciudad     || '';
+  { const fm = document.getElementById('fc-mapa'); if(fm) fm.value = (typeof f.mapaLat === 'number' && typeof f.mapaLon === 'number') ? (f.mapaLat + ', ' + f.mapaLon) : ''; }
   document.getElementById('fc-dt').value         = f.dt         || '';
   document.getElementById('fc-presidente').value = f.presidente || '';
   document.getElementById('fc-web').value        = f.web        || '';
@@ -10671,6 +10695,15 @@ function guardarFicha(){
     plantel:    plantelRaw ? plantelRaw.split('\n').map(s=>s.trim()).filter(Boolean) : [],
     lema:       document.getElementById('fc-lema').value.trim(),
   };
+  { // Ubicación en el mapa (opcional)
+    const fm = document.getElementById('fc-mapa'), v = fm ? fm.value.trim() : '';
+    if(v){
+      const m = v.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);
+      const la = m ? parseFloat(m[1].replace(',', '.')) : NaN, lo = m ? parseFloat(m[2].replace(',', '.')) : NaN;
+      if(!m || !(la > -36 && la < -28 && lo > -67 && lo < -61)){ alert('La ubicación en el mapa no es válida. Tiene que ser de Córdoba, por ejemplo: -32.173, -64.114'); return; }
+      ficha.mapaLat = la; ficha.mapaLon = lo;
+    }
+  }
   const fichas = getFichas();
   fichas[key] = ficha;
   saveFichas(fichas);
@@ -19336,7 +19369,7 @@ function promoGenerarRadial(){
   if(clubes.length < 3){ alert('Elegí al menos 3 clubes.'); return; }
   const g = id => (document.getElementById(id) || {}).value || '';
   if(g('promoR-diseno') === 'mapa'){
-    const est = _mapaEstado(), faltan = clubes.filter(c => !est.pos[c]);
+    const est = _mapaEstado(), faltan = clubes.filter(c => !_mapaPosEf(est, c));
     if(clubes.length - faltan.length < 2){ alert('Ubicá al menos 2 clubes en el mapa (elegí la localidad o tocá "Ubicar en el mapa").'); return; }
     if(faltan.length && !confirm('Faltan ubicar ' + faltan.length + ' club' + (faltan.length !== 1 ? 'es' : '') + ' (' + faltan.slice(0, 4).join(', ') + (faltan.length > 4 ? '…' : '') + ') y no van a aparecer en la imagen. ¿Generar igual?')) return;
   }
@@ -19393,7 +19426,7 @@ function _mapaEstado(){
   if(!_mapaEst){
     let o = {}; try{ o = JSON.parse(localStorage.getItem('dm_mapa_cfg') || '{}') || {}; }catch(e){}
     _mapaEst = { deptos: (Array.isArray(o.deptos) && o.deptos.length) ? o.deptos.filter(n => MAPA_CBA[n]) : MAPA_PRESETS.region.slice(),
-                 auto: o.auto !== false, rotular: !!o.rotular, encuadre: o.encuadre === 'completo' ? 'completo' : 'zoom', rotDep: o.rotDep !== false, estilo: ['lineas','relleno','puntos','papel'].includes(o.estilo) ? o.estilo : 'lineas', mini: !!o.mini, pos: (o.pos && typeof o.pos === 'object') ? o.pos : {} };
+                 auto: o.auto !== false, rotModo: ['nada','localidad','estadio'].includes(o.rotModo) ? o.rotModo : (o.rotular ? 'localidad' : 'nada'), stats: o.stats !== false, dest: { a: (o.dest && o.dest.a) || '', b: (o.dest && o.dest.b) || '', dist: !(o.dest && o.dest.dist === false) }, radio: { nombre: (o.radio && o.radio.nombre) || '', lat: (o.radio && typeof o.radio.lat === 'number') ? o.radio.lat : null, lon: (o.radio && typeof o.radio.lon === 'number') ? o.radio.lon : null }, encuadre: o.encuadre === 'completo' ? 'completo' : 'zoom', rotDep: o.rotDep !== false, estilo: ['lineas','relleno','puntos','papel'].includes(o.estilo) ? o.estilo : 'lineas', mini: !!o.mini, pos: (o.pos && typeof o.pos === 'object') ? o.pos : {} };
   }
   return _mapaEst;
 }
@@ -19407,6 +19440,36 @@ function _mapaLocCercana(lat, lon){
   let mejor = null, md = 0.06;
   MAPA_LOCALIDADES.forEach(l => { const d = Math.hypot((l[1] - lat), (l[2] - lon) * 0.85); if(d < md){ md = d; mejor = l[0]; } });
   return mejor;
+}
+
+// ── Posiciones (mapa + fichas) ──
+// Ubicación de un club tomada de su ficha (campo "Ubicación en el mapa" o, si no hay, su "Barrio / Ciudad")
+function _mapaFichaDe(club){
+  try{ const fichas = (typeof getFichas === 'function') ? getFichas() : {}; return fichas[typeof normalizar === 'function' ? normalizar(club) : club] || null; }catch(e){ return null; }
+}
+function _mapaFichaPos(club){
+  const f = _mapaFichaDe(club); if(!f) return null;
+  if(typeof f.mapaLat === 'number' && typeof f.mapaLon === 'number') return { lat: f.mapaLat, lon: f.mapaLon, loc: f.ciudad || '', deFicha: true };
+  const l = _mapaBuscarLoc(f.ciudad); if(l) return { lat: l[1], lon: l[2], loc: l[0], deFicha: true };
+  return null;
+}
+// Lo cargado en el mapa tiene prioridad; si falta, se usa lo de la ficha del club
+function _mapaPosEf(est, club){ return est.pos[club] || _mapaFichaPos(club); }
+function _mapaPosTodas(est, clubes){ const o = {}; clubes.forEach(c => { const q = _mapaPosEf(est, c); if(q) o[c] = q; }); return o; }
+function _mapaEstadioDe(club){ const f = _mapaFichaDe(club); return (f && f.estadio) || ''; }
+function _mapaKm(a, b){
+  const R = 6371, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const h = Math.sin(dLat/2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon/2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function _mapaMicro(ctx, cx, cy, sz, c){
+  cy += sz*0.04;
+  ctx.save(); ctx.fillStyle = c; ctx.strokeStyle = c; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(2, sz*0.085);
+  const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
+  rr(cx - sz*0.19, cy - sz*0.5, sz*0.38, sz*0.6, sz*0.19); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy - sz*0.1, sz*0.3, 0, Math.PI, false); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy + sz*0.2); ctx.lineTo(cx, cy + sz*0.42); ctx.moveTo(cx - sz*0.16, cy + sz*0.42); ctx.lineTo(cx + sz*0.16, cy + sz*0.42); ctx.stroke();
+  ctx.restore();
 }
 
 // ── Geometría ──
@@ -19426,9 +19489,10 @@ function _mapaDeptoDe(lon, lat){
   for(const n of Object.keys(MAPA_CBA)){ const rs = _mapaAnillos(n); if(rs.length && _mapaEnPoligono(lon, lat, rs[0])) return n; }
   return null;
 }
-function _mapaDeptosActivos(est, clubes){
+function _mapaDeptosActivos(est, clubes, pos){
+  pos = pos || est.pos;
   const set = new Set(est.deptos.filter(n => MAPA_CBA[n]));
-  if(est.auto) (clubes || Object.keys(est.pos)).forEach(c => { const p = est.pos[c]; if(p){ const d = _mapaDeptoDe(p.lon, p.lat); if(d) set.add(d); } });
+  if(est.auto) (clubes || Object.keys(pos)).forEach(c => { const p = pos[c]; if(p){ const d = _mapaDeptoDe(p.lon, p.lat); if(d) set.add(d); } });
   if(!set.size) MAPA_PRESETS.region.forEach(n => set.add(n));
   return [...set];
 }
@@ -19590,11 +19654,15 @@ async function generarImagenMapa(cfg){
   }
 
   const est = cfg.mapa || _mapaEstado();
-  const clubes = cfg.clubes.filter(c => est.pos[c]).sort((a, b) => a.localeCompare(b, 'es'));
+  const pos = _mapaPosTodas(est, cfg.clubes);
+  const clubes = cfg.clubes.filter(c => pos[c]).sort((a, b) => a.localeCompare(b, 'es'));
   const n = clubes.length;
   if(!n) return cv;
   const conN = cfg.nombres !== false;
-  const deptos = _mapaDeptosActivos(est, clubes);
+  const deptos = _mapaDeptosActivos(est, clubes, pos);
+  // Partido destacado: los dos clubes en color y el resto apagado
+  const dest = (est.dest && est.dest.a && est.dest.b && est.dest.a !== est.dest.b && pos[est.dest.a] && pos[est.dest.b] && clubes.includes(est.dest.a) && clubes.includes(est.dest.b)) ? [est.dest.a, est.dest.b] : null;
+  const apagado = c => !!dest && !dest.includes(c);
   const zoom = est.encuadre !== 'completo';
 
   // Marco de escudos (elipse) y mapa al centro
@@ -19604,14 +19672,14 @@ async function generarImagenMapa(cfg){
   const mbox = { x: CX - (RX - crest/2 - 36), y: CY - (RY - crest/2 - 40), w: 2 * (RX - crest/2 - 36), h: 2 * (RY - crest/2 - 40) };
   const colMapa = dia ? 'rgba(255,255,255,.85)' : 'rgba(42,42,42,.92)';
   // Los departamentos donde hay clubes se rellenan con un tono suave para que la zona de la liga se destaque
-  const conClub = new Set(clubes.map(k => _mapaDeptoDe(est.pos[k].lon, est.pos[k].lat)).filter(Boolean));
+  const conClub = new Set(clubes.map(k => _mapaDeptoDe(pos[k].lon, pos[k].lat)).filter(Boolean));
   const relleno = { set: conClub, color: dia ? 'rgba(255,255,255,.10)' : 'rgba(42,42,42,.075)' };
   let P, bbVista = null;
   const LW = 2.6;
   if(zoom){
     // Acerca el mapa a donde están los clubes: se dibujan todos los departamentos que entran en la vista y los bordes se desvanecen
     let a = 1e9, b = -1e9, c = 1e9, d = -1e9;
-    clubes.forEach(k => { const q = est.pos[k]; a = Math.min(a, q.lon); b = Math.max(b, q.lon); c = Math.min(c, q.lat); d = Math.max(d, q.lat); });
+    clubes.forEach(k => { const q = pos[k]; a = Math.min(a, q.lon); b = Math.max(b, q.lon); c = Math.min(c, q.lat); d = Math.max(d, q.lat); });
     const pl = Math.max((b - a) * 0.3, 0.16), pa = Math.max((d - c) * 0.3, 0.18);
     let bb = { minx: a - pl, maxx: b + pl, miny: c - pa, maxy: d + pa };
     const kx = Math.cos(((bb.miny + bb.maxy) / 2) * Math.PI / 180);
@@ -19639,7 +19707,7 @@ async function generarImagenMapa(cfg){
   }
   if(est.mini && bbVista) _mapaMini(ctx, bbVista, conClub, dia, M - 6, H - 70 - 150, 120, 150);
 
-  const pines = _mapaPines(clubes, est.pos, P, 18);
+  const pines = _mapaPines(clubes, pos, P, 18);
   // Nombre de los departamentos con clubes (letras grandes y suaves, para ubicar la región)
   if(est.rotDep !== false){
     ctx.save(); ctx.textAlign = 'center'; ctx.font = dia ? `700 17px ${_DIA_SANS}` : `700 17px ${FS}`;
@@ -19674,23 +19742,31 @@ async function generarImagenMapa(cfg){
   const asg = _mapaAsignar(pines, slots, [CX, CY]);
 
   // Líneas (primero) y cuadraditos
-  pines.forEach((p, i) => {
-    const s = slots[asg[i]], dx = p.x - s.x, dy = p.y - s.y, L = Math.hypot(dx, dy) || 1;
+  const ordenDib = pines.map((p, i) => i).sort((a, b) => (apagado(pines[b].club) ? 1 : 0) - (apagado(pines[a].club) ? 1 : 0));   // los apagados primero, los destacados arriba
+  ordenDib.forEach(i => {
+    const p = pines[i], s = slots[asg[i]], dx = p.x - s.x, dy = p.y - s.y, L = Math.hypot(dx, dy) || 1, ap = apagado(p.club);
+    ctx.save(); ctx.globalAlpha = ap ? 0.2 : 1;
     ctx.beginPath(); ctx.moveTo(s.x + dx / L * (crest/2 + 8), s.y + dy / L * (crest/2 + 8)); ctx.lineTo(p.x, p.y);
-    ctx.strokeStyle = colores[p.club]; ctx.lineWidth = 1.9; ctx.stroke();
+    ctx.strokeStyle = colores[p.club]; ctx.lineWidth = (dest && !ap) ? 3.6 : 1.9; ctx.stroke(); ctx.restore();
   });
-  pines.forEach(p => { ctx.fillStyle = colores[p.club]; ctx.fillRect(Math.round(p.x - 9), Math.round(p.y - 9), 18, 18); });
+  ordenDib.forEach(i => {
+    const p = pines[i], ap = apagado(p.club), sz = (dest && !ap) ? 24 : 18;
+    ctx.save(); ctx.globalAlpha = ap ? 0.28 : 1; ctx.fillStyle = colores[p.club]; ctx.fillRect(Math.round(p.x - sz/2), Math.round(p.y - sz/2), sz, sz); ctx.restore();
+  });
 
   // Nombre de cada localidad (opcional): se acomoda donde no pise otro rótulo ni los cuadraditos, y lleva un halo del color del fondo
-  if(est.rotular){
+  if(est.rotModo && est.rotModo !== 'nada'){
     const ocupados = pines.map(q => ({ x: q.x - 11, y: q.y - 11, w: 22, h: 22 }));
     const choca = r => ocupados.some(o => r.x < o.x + o.w && r.x + r.w > o.x && r.y < o.y + o.h && r.y + r.h > o.y);
     const fondo = dia ? _diaColor(cfg.color) : '#f5f2eb';
     ctx.font = dia ? `700 16px ${_DIA_SANS}` : `700 17px ${FS}`;
     const vistos = new Set();
     pines.forEach(p => {
-      if(!p.loc || vistos.has(p.g)) return; vistos.add(p.g);
-      const txt = dia ? p.loc.toUpperCase() : p.loc, w = ctx.measureText(txt).width, xs = pines.filter(q => q.g === p.g).map(q => q.x), ys = pines.filter(q => q.g === p.g).map(q => q.y);
+      const grp = pines.filter(q => q.g === p.g);
+      let base = p.loc;
+      if(est.rotModo === 'estadio'){ const es = [...new Set(grp.map(q => _mapaEstadioDe(q.club)).filter(Boolean))]; if(es.length) base = es.join(' / '); }
+      if(!base || vistos.has(p.g)) return; vistos.add(p.g);
+      const txt = dia ? base.toUpperCase() : base, w = ctx.measureText(txt).width, xs = pines.filter(q => q.g === p.g).map(q => q.x), ys = pines.filter(q => q.g === p.g).map(q => q.y);
       const xmin = Math.min(...xs) - 11, xmax = Math.max(...xs) + 11, ymin = Math.min(...ys) - 11, ymax = Math.max(...ys) + 11;
       const cand = [
         { x: xmax + 6, y: p.cy - 9, al: 'left' }, { x: xmin - 6 - w, y: p.cy - 9, al: 'right' },
@@ -19704,20 +19780,60 @@ async function generarImagenMapa(cfg){
     });
   }
 
+  // Ubicación de la radio: chincheta con micrófono
+  const rd = est.radio;
+  if(rd && typeof rd.lat === 'number' && typeof rd.lon === 'number'){
+    const [rx, ry] = P.proj(rd.lon, rd.lat), cyP = ry - 40, rP = 22;
+    if(rx > mbox.x - 20 && rx < mbox.x + mbox.w + 20 && ry > mbox.y - 20 && ry < mbox.y + mbox.h + 20){
+      const col = dia ? '#ffd24a' : '#c0392b';
+      ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(rx, cyP, rP, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(rx - 10, cyP + rP - 6); ctx.lineTo(rx, ry); ctx.lineTo(rx + 10, cyP + rP - 6); ctx.closePath(); ctx.fill(); ctx.restore();
+      _mapaMicro(ctx, rx, cyP, 26, dia ? '#10231a' : '#ffffff');
+      if(rd.nombre){
+        ctx.font = dia ? `700 17px ${_DIA_SANS}` : `700 18px ${FS}`; ctx.textAlign = 'left';
+        const t = dia ? rd.nombre.toUpperCase() : rd.nombre, fondo = dia ? _diaColor(cfg.color) : '#f5f2eb';
+        ctx.lineWidth = 5; ctx.lineJoin = 'round'; ctx.strokeStyle = fondo; ctx.strokeText(t, rx + rP + 8, cyP + 6);
+        ctx.fillStyle = dia ? '#ffd24a' : '#c0392b'; ctx.fillText(t, rx + rP + 8, cyP + 6);
+      }
+    }
+  }
+
   // Escudos alrededor, con el nombre hacia afuera
   const wNom = Math.min(150, 2 * Math.PI * 470 / n * 0.92);
   let nsz = 17;
   if(conN) clubes.forEach(c => { nsz = Math.min(nsz, _alboNombre(ctx, dia ? _alboTitulo(c).toUpperCase() : _alboTitulo(c), 17, wNom, dia ? 700 : 600, dia ? _DIA_SANS : FS).s); });
   for(let i = 0; i < pines.length; i++){
     const c = pines[i].club, s = slots[asg[i]];
+    ctx.save(); ctx.globalAlpha = apagado(c) ? 0.3 : 1;
     if(dia) await _diaBadge(ctx, c, Math.round(s.x - crest/2), Math.round(s.y - crest/2), crest, insignia[c]);
     else await cvDrawEscudoCompleto(ctx, c, Math.round(s.x - crest/2), Math.round(s.y - crest/2), crest);
-    if(!conN) continue;
+    if(!conN){ ctx.restore(); continue; }
+    ctx.globalAlpha = apagado(c) ? 0.4 : 1;
     const nn = _alboNombre(ctx, dia ? _alboTitulo(c).toUpperCase() : _alboTitulo(c), nsz, wNom, dia ? 700 : 600, dia ? _DIA_SANS : FS);
     ctx.font = `${dia ? 700 : 600} ${nn.s}px ${dia ? _DIA_SANS : FS}`; ctx.fillStyle = dia ? '#ffffff' : INK; ctx.textAlign = 'center';
     const debajo = Math.sin(s.t) > 0;
     const yT = debajo ? s.y + crest/2 + 22 : s.y - crest/2 - 12 - (nn.lineas.length - 1) * nn.s * 1.15;
     nn.lineas.forEach((l, q) => ctx.fillText(l, Math.round(s.x), Math.round(yT + q * nn.s * 1.15)));
+    ctx.restore();
+  }
+
+  // Línea bajo el título: con partido destacado, dice cuál es y a cuántos km están; si no, los datos de la liga (se calculan solos)
+  if(dest || est.stats !== false){
+    let t, fz = dia ? 18 : 20, peso = 600;
+    if(dest){
+      const km = _mapaKm(pos[dest[0]], pos[dest[1]]);
+      const distTxt = (est.dest.dist === false) ? '' : (km < 1 ? '  ·  misma localidad' : '  ·  a ' + (km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)) + ' km');
+      t = _alboTitulo(dest[0]) + ' vs. ' + _alboTitulo(dest[1]) + distTxt; fz = dia ? 22 : 26; peso = 700;
+    } else {
+      const nLoc = new Set(pines.map(q => q.g)).size, nDep = conClub.size;
+      t = n + ' club' + (n !== 1 ? 'es' : '') + '  ·  ' + nLoc + ' localidad' + (nLoc !== 1 ? 'es' : '') + '  ·  ' + nDep + ' departamento' + (nDep !== 1 ? 's' : '');
+    }
+    if(dia) t = t.toUpperCase();
+    ctx.save(); if('letterSpacing' in ctx) ctx.letterSpacing = dest ? '0.5px' : '1.5px';
+    ctx.font = `${peso} ${fz}px ${dia ? _DIA_SANS : FS}`;
+    while(fz > 15 && ctx.measureText(t).width > W - 2 * M){ fz--; ctx.font = `${peso} ${fz}px ${dia ? _DIA_SANS : FS}`; }
+    ctx.fillStyle = dia ? (dest ? '#ffffff' : 'rgba(255,255,255,.7)') : (dest ? INK : 'rgba(42,42,42,.62)'); ctx.textAlign = 'left'; ctx.fillText(t, M, 182); ctx.restore();
   }
   return cv;
 }
@@ -19755,7 +19871,13 @@ function _mapaInit(){
   }
   if(cont) cont.querySelectorAll('input').forEach(i => { i.checked = est.deptos.includes(i.value); });
   const a = document.getElementById('promoR-mapa-auto'); if(a) a.checked = est.auto;
-  const r = document.getElementById('promoR-mapa-rot'); if(r) r.checked = est.rotular;
+  const $ = id => document.getElementById(id);
+  if($('promoR-mapa-rotmodo')) $('promoR-mapa-rotmodo').value = est.rotModo || 'nada';
+  if($('promoR-mapa-stats')) $('promoR-mapa-stats').checked = est.stats !== false;
+  if($('promoR-mapa-dist')) $('promoR-mapa-dist').checked = !(est.dest && est.dest.dist === false);
+  if($('promoR-mapa-rnom')) $('promoR-mapa-rnom').value = (est.radio && est.radio.nombre) || '';
+  if($('promoR-mapa-rco')) $('promoR-mapa-rco').value = (est.radio && typeof est.radio.lat === 'number') ? (est.radio.lat + ', ' + est.radio.lon) : '';
+  if($('promoR-mapa-rloc')) $('promoR-mapa-rloc').value = (est.radio && typeof est.radio.lat === 'number') ? (_mapaLocCercana(est.radio.lat, est.radio.lon) || '') : '';
   const en = document.getElementById('promoR-mapa-enc'); if(en) en.value = est.encuadre === 'completo' ? 'completo' : 'zoom';
   const rd = document.getElementById('promoR-mapa-rotdep'); if(rd) rd.checked = est.rotDep !== false;
   const se = document.getElementById('promoR-mapa-est'); if(se) se.value = est.estilo || 'lineas';
@@ -19770,12 +19892,45 @@ function _mapaInit(){
 function _mapaOpt(){
   const est = _mapaEstado();
   est.auto = !!(document.getElementById('promoR-mapa-auto') || {}).checked;
-  est.rotular = !!(document.getElementById('promoR-mapa-rot') || {}).checked;
+  const $ = id => document.getElementById(id);
+  const rm = $('promoR-mapa-rotmodo'); if(rm && ['nada','localidad','estadio'].includes(rm.value)) est.rotModo = rm.value;
+  est.stats = !!($('promoR-mapa-stats') || { checked: true }).checked;
+  est.dest = { a: ($('promoR-mapa-da') || {}).value || '', b: ($('promoR-mapa-db') || {}).value || '', dist: !!($('promoR-mapa-dist') || { checked: true }).checked };
+  est.radio = est.radio || { nombre: '', lat: null, lon: null };
+  est.radio.nombre = (($('promoR-mapa-rnom') || {}).value || '').trim();
   est.rotDep = !!(document.getElementById('promoR-mapa-rotdep') || { checked: true }).checked;
   const se = document.getElementById('promoR-mapa-est'); if(se && ['lineas','relleno','puntos','papel'].includes(se.value)) est.estilo = se.value;
   est.mini = !!(document.getElementById('promoR-mapa-mini') || {}).checked;
   const en = document.getElementById('promoR-mapa-enc'); if(en) est.encuadre = en.value === 'completo' ? 'completo' : 'zoom';
   _mapaGuardar(false); _mapaPicker();
+}
+function _mapaRadioLoc(){
+  const est = _mapaEstado(), inp = document.getElementById('promoR-mapa-rloc'), co = document.getElementById('promoR-mapa-rco');
+  const l = _mapaBuscarLoc(inp ? inp.value : '');
+  if(!l){ if(inp && inp.value.trim()) alert('Esa localidad no está en la lista. Pegá sus coordenadas en el campo Lat, Lon.'); return; }
+  est.radio = est.radio || {}; est.radio.lat = l[1]; est.radio.lon = l[2]; if(co) co.value = l[1] + ', ' + l[2];
+  _mapaGuardar(false);
+}
+function _mapaRadioCoords(){
+  const est = _mapaEstado(), co = document.getElementById('promoR-mapa-rco'); if(!co) return;
+  est.radio = est.radio || {};
+  const v = co.value.trim();
+  if(!v){ est.radio.lat = null; est.radio.lon = null; _mapaGuardar(false); return; }
+  const m = v.match(/(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)/);
+  const lat = m ? parseFloat(m[1].replace(',', '.')) : NaN, lon = m ? parseFloat(m[2].replace(',', '.')) : NaN;
+  if(!m || !(lat > -36 && lat < -28 && lon > -67 && lon < -61)){ alert('Coordenadas no válidas. Tienen que ser de Córdoba, por ejemplo: -32.173, -64.114'); return; }
+  est.radio.lat = lat; est.radio.lon = lon; _mapaGuardar(false);
+  const rl = document.getElementById('promoR-mapa-rloc'); if(rl) rl.value = _mapaLocCercana(lat, lon) || '';
+}
+function _mapaDestUI(){
+  const est = _mapaEstado(), clubes = _mapaClubesElegidos();
+  [['promoR-mapa-da', 'a', 'Local'], ['promoR-mapa-db', 'b', 'Visitante']].forEach(([id, k, txt]) => {
+    const sel = document.getElementById(id); if(!sel) return;
+    sel.innerHTML = '';
+    const o0 = document.createElement('option'); o0.value = ''; o0.textContent = '— ' + txt + ' (ninguno) —'; sel.appendChild(o0);
+    clubes.forEach(c => { const o = document.createElement('option'); o.value = c; o.textContent = c; sel.appendChild(o); });
+    sel.value = clubes.includes(est.dest[k]) ? est.dest[k] : '';
+  });
 }
 function _mapaPreset(que){
   const est = _mapaEstado();
@@ -19797,11 +19952,11 @@ function _mapaFilas(){
   const est = _mapaEstado(), clubes = _mapaClubesElegidos();
   cont.innerHTML = '';
   clubes.forEach(club => {
-    const p = est.pos[club];
+    const p = _mapaPosEf(est, club);
     const fila = document.createElement('div');
     fila.style.cssText = 'padding:8px;border:1px solid rgba(255,255,255,.12);border-radius:8px;margin-bottom:6px;' + (club === _mapaActivo ? 'outline:2px solid var(--dorado);' : '');
     const t = document.createElement('div'); t.style.cssText = 'font-size:13px;font-weight:700;margin-bottom:6px';
-    t.textContent = club + (p ? '' : '  ·  sin ubicar'); if(!p) t.style.color = '#e8a33d';
+    t.textContent = club + (p ? (p.deFicha ? '  ·  ubicación tomada de la ficha' : '') : '  ·  sin ubicar'); if(!p) t.style.color = '#e8a33d';
     const r = document.createElement('div'); r.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
     const iLoc = document.createElement('input'); iLoc.type = 'text'; iLoc.setAttribute('list', 'promoR-mapa-loc'); iLoc.placeholder = 'Localidad'; iLoc.value = p ? (p.loc || '') : ''; iLoc.style.cssText = 'flex:1 1 150px;min-width:0';
     const iCo = document.createElement('input'); iCo.type = 'text'; iCo.placeholder = 'Lat, Lon (ej: -32.173, -64.114)'; iCo.value = p ? (p.lat + ', ' + p.lon) : ''; iCo.style.cssText = 'flex:1 1 170px;min-width:0';
@@ -19826,7 +19981,8 @@ function _mapaFilas(){
     });
     r.append(iLoc, iCo, b); fila.append(t, r); cont.appendChild(fila);
   });
-  const faltan = clubes.filter(c => !est.pos[c]).length;
+  _mapaDestUI();
+  const faltan = clubes.filter(c => !_mapaPosEf(est, c)).length;
   const e = document.getElementById('promoR-mapa-estado');
   if(e) e.textContent = clubes.length ? ((clubes.length - faltan) + ' de ' + clubes.length + ' clubes ubicados' + (faltan ? ' — los que falten no van a aparecer en la imagen' : '')) : 'Elegí clubes arriba.';
 }
@@ -19835,7 +19991,8 @@ function _mapaDibujarPicker(){
   const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
   const est = _mapaEstado(), clubes = _mapaClubesElegidos();
   ctx.clearRect(0, 0, W, H); ctx.fillStyle = '#f5f2eb'; ctx.fillRect(0, 0, W, H);
-  const deptos = _mapaDeptosActivos(est, clubes);
+  const posT = _mapaPosTodas(est, clubes);
+  const deptos = _mapaDeptosActivos(est, clubes, posT);
   const P = _mapaProyector(deptos, { x: 30, y: 30, w: W - 60, h: H - 60 });
   _mapaTrazar(ctx, deptos, P, 'rgba(42,42,42,.8)', 1.4);
   ctx.font = '600 13px Helvetica, Arial, sans-serif'; ctx.textAlign = 'left';
@@ -19845,7 +20002,7 @@ function _mapaDibujarPicker(){
     ctx.fillStyle = 'rgba(42,42,42,.65)'; ctx.fillText(l[0], q[0] + 7, q[1] + 4);
   });
   clubes.forEach(c => {
-    const p = est.pos[c]; if(!p) return;
+    const p = posT[c]; if(!p) return;
     const q = P.proj(p.lon, p.lat), act = c === _mapaActivo;
     ctx.fillStyle = act ? '#c9a227' : '#b3261e'; ctx.fillRect(q[0] - 8, q[1] - 8, 16, 16);
     ctx.fillStyle = '#fff'; ctx.font = '700 11px Helvetica, Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(c.charAt(0).toUpperCase(), q[0], q[1] + 4);
@@ -19860,7 +20017,7 @@ function _mapaClickPicker(ev){
   const P = _mapaDibujarPicker(); if(!P) return;
   const [lon, lat] = P.inv(x, y);
   _mapaPonerPos(_mapaActivo, lat, lon, _mapaLocCercana(lat, lon) || '');
-  const clubes = _mapaClubesElegidos(), sig = clubes.find(c => !est.pos[c]);
+  const clubes = _mapaClubesElegidos(), sig = clubes.find(c => !_mapaPosEf(est, c));
   _mapaActivo = sig || '';
   _mapaFilas(); _mapaPicker();
 }
