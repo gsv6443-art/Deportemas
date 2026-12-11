@@ -24656,7 +24656,7 @@ async function _qcFuentes(){
       l.href = 'https://fonts.googleapis.com/css2?family=Barlow:ital,wght@0,400;0,500;0,600;0,700;1,700&display=swap';
       document.head.appendChild(l);
     }
-    await Promise.all(['400 30px "Barlow"', '500 30px "Barlow"', '600 30px "Barlow"', '700 30px "Barlow"', 'italic 700 30px "Barlow"'].map(f => document.fonts.load(f)));
+    await Promise.all(['400 30px "Barlow"', '500 30px "Barlow"', '600 30px "Barlow"', '700 30px "Barlow"', 'italic 700 30px "Barlow"', '54px "Bebas Neue"', '500 22px "DM Sans"'].map(f => document.fonts.load(f)));
   }catch(e){}
   try{ await document.fonts.ready; }catch(e){}
 }
@@ -24724,18 +24724,6 @@ function _qcPanel(ctx, img, x, y, w, h, fx, fy, velo, W, H){
   ctx.fillStyle = 'rgba(8,12,18,' + (blur || !img ? velo : Math.min(0.94, velo + 0.18)) + ')'; ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
-function _qcMarca(ctx, liga, logoImg, x, y){
-  const h = 78, tit = liga.toUpperCase();
-  ctx.font = `700 28px ${QC_FF}`; const tw = ctx.measureText(tit).width;
-  const w = (logoImg ? 66 : 0) + tw + 52, sk = 14;
-  ctx.save(); ctx.fillStyle = '#ffffff'; ctx.shadowColor = 'rgba(0,0,0,.3)'; ctx.shadowBlur = 10;
-  ctx.beginPath(); ctx.moveTo(x + sk, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w - sk, y + h); ctx.lineTo(x, y + h); ctx.closePath(); ctx.fill(); ctx.restore();
-  let tx = x + 28;
-  if(logoImg){ cvDrawEscudoImg(ctx, logoImg, x + 24, y + 8, 62); tx = x + 24 + 62 + 12; }
-  ctx.textAlign = 'left';
-  ctx.font = `600 13px ${QC_FF}`; if('letterSpacing' in ctx) ctx.letterSpacing = '3px'; ctx.fillStyle = '#6b7280'; ctx.fillText('ENTREVISTA', tx, y + 29); if('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-  ctx.font = `700 28px ${QC_FF}`; ctx.fillStyle = '#0b1220'; ctx.fillText(tit, tx, y + 58);
-}
 function _qcIcono(ctx, cx, cy, r){
   ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.font = `700 ${Math.round(r * 1.5)}px Georgia, "Times New Roman", serif`;
@@ -24761,7 +24749,7 @@ async function generarImagenEntrevista(n, id, liga){
   const W = 1080, H = 1440;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
-  const [img, logoImg] = await Promise.all([ n.img ? cargarImagenAsync(n.img) : Promise.resolve(null), cvImgAsync(id.logo) ]);
+  const img = n.img ? await cargarImagenAsync(n.img) : null;
   const frase = (n.frase || n.bajada || n.titulo || '').trim();
   const nombre = (n.entrevistado || n.autor || liga).trim();
   const fuente = (n.medio || (n.entrevistado ? (n.autor || liga) : liga)).trim();
@@ -24830,7 +24818,8 @@ async function generarImagenEntrevista(n, id, liga){
     _qcAutor(ctx, nombre, fuente, W / 2, top + 84 + 42 + L.h + 38, 'center', 27);
     if(hayMedia) _qcPlay(ctx, W - 44, ph - 52, 18);
   }
-  _qcMarca(ctx, liga, logoImg, 36, 36);
+  // Marca "Presentado por DEPORTEMAS": la misma que usa el estilo Día de partido (arriba a la derecha)
+  cvMarcaPresentado(ctx, W, H, id, { k: 0.85, x: W - 44, maxW: 340, color: '#ffffff', sombra: true, yBase: 112 });
   ctx.textAlign = 'left';
   return cv;
 }
