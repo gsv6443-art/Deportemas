@@ -3822,12 +3822,12 @@ table.posiciones td:nth-child(8){
         <div class="form-group"><label>Cuerpo</label>
           <textarea id="no-cuerpo" rows="7" style="resize:vertical" placeholder="Escribí el texto completo..."></textarea>
         </div>
-        <div id="no-entrevista-extra" style="display:none;border:1px solid rgba(201,162,39,.35);border-radius:10px;padding:12px;margin-bottom:14px">
-          <div style="font-size:12px;color:var(--dorado);font-family:'Rajdhani',sans-serif;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">🎙 Tarjeta de cita para compartir</div>
-          <div class="form-group"><label>Frase destacada</label>
+        <div id="no-entrevista-extra" style="border:1px solid rgba(201,162,39,.35);border-radius:10px;padding:12px;margin-bottom:14px">
+          <div style="font-size:12px;color:var(--dorado);font-family:'Rajdhani',sans-serif;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">🖼 Tarjeta para compartir</div>
+          <div class="form-group"><label id="no-frase-lbl">Frase destacada</label>
             <textarea id="no-frase" rows="3" style="resize:vertical" placeholder="La frase que va en la imagen. Para resaltar en negrita, ponela entre **dos asteriscos**."></textarea>
           </div>
-          <div class="form-row">
+          <div class="form-row" id="no-persona">
             <div class="form-group"><label>Entrevistado</label><input type="text" id="no-entrevistado" placeholder="Ej: Federico Bernardeschi"/></div>
             <div class="form-group"><label>Medio / fuente</label><input type="text" id="no-medio" placeholder="Ej: Radio LV26"/></div>
           </div>
@@ -3843,7 +3843,7 @@ table.posiciones td:nth-child(8){
             </div>
             <div class="form-group"><label>Color (foto teñida)</label><input type="color" id="no-tarjeta-color" value="#1f1fd8" style="height:38px;padding:2px"/></div>
           </div>
-          <div style="font-size:10px;color:var(--gris);font-family:'Rajdhani',sans-serif">Si dejás la frase vacía se usa la bajada; si no hay entrevistado se firma con el autor. El ▶ aparece solo si la nota tiene audio o video.</div>
+          <div id="no-tarjeta-ayuda" style="font-size:10px;color:var(--gris);font-family:'Rajdhani',sans-serif"></div>
         </div>
 
         <div class="form-group"><label>Imagen principal</label>
@@ -10019,9 +10019,15 @@ async function noPreviewVideo(input){
 }
 
 function noToggleEntrevista(){
-  const c = document.getElementById('no-cat'), b = document.getElementById('no-entrevista-extra');
-  if(b) b.style.display = (c && c.value === 'Entrevistas') ? '' : 'none';
+  const c = document.getElementById('no-cat'), ent = !!(c && c.value === 'Entrevistas');
+  const per = document.getElementById('no-persona'); if(per) per.style.display = ent ? '' : 'none';
+  const lb = document.getElementById('no-frase-lbl'); if(lb) lb.textContent = ent ? 'Frase destacada' : 'Texto de la tarjeta (opcional)';
+  const fr = document.getElementById('no-frase');
+  if(fr) fr.placeholder = ent ? 'La frase que va en la imagen. Para resaltar en negrita, ponela entre **dos asteriscos**.' : 'Si lo dejás vacío se usa el título (en negrita) y la bajada. Para resaltar algo, ponelo entre **dos asteriscos**.';
+  const ay = document.getElementById('no-tarjeta-ayuda');
+  if(ay) ay.textContent = ent ? 'Si dejás la frase vacía se usa la bajada; si no hay entrevistado se firma con el autor. El ▶ aparece solo si la nota tiene audio o video.' : 'Se firma con el autor y la fecha de la nota. El ▶ aparece solo si la nota tiene audio o video.';
 }
+if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => noToggleEntrevista()); else setTimeout(() => noToggleEntrevista(), 0);
 function limpiarFormNoticia(){
   ['no-titulo','no-bajada','no-cuerpo','no-autor'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   document.getElementById('no-cat').value='Información';
@@ -10071,12 +10077,12 @@ async function guardarNoticia(){
     bajada: document.getElementById('no-bajada').value.trim(),
     cuerpo: document.getElementById('no-cuerpo').value.trim(),
     fecha, hora, colorTexto,
+    frase: (document.getElementById('no-frase')||{value:''}).value.trim(),
+    tarjeta: (document.getElementById('no-tarjeta')||{value:'auto'}).value,
+    tarjetaColor: (document.getElementById('no-tarjeta-color')||{value:'#1f1fd8'}).value,
     ...(document.getElementById('no-cat').value==='Entrevistas' ? {
-      frase: (document.getElementById('no-frase')||{value:''}).value.trim(),
       entrevistado: (document.getElementById('no-entrevistado')||{value:''}).value.trim(),
-      medio: (document.getElementById('no-medio')||{value:''}).value.trim(),
-      tarjeta: (document.getElementById('no-tarjeta')||{value:'auto'}).value,
-      tarjetaColor: (document.getElementById('no-tarjeta-color')||{value:'#1f1fd8'}).value
+      medio: (document.getElementById('no-medio')||{value:''}).value.trim()
     } : {}),
     img:    _noImg,
     galeria:[..._noGaleria].filter(Boolean),
@@ -12120,7 +12126,7 @@ function abrirModalEdicion(tipo,id,objOverride){
       <div class="form-group"><label>Título</label><input type="text" id="ed-no-titulo" value="${(obj.titulo||'').replace(/"/g,'&quot;')}"/></div>
       <div class="form-row">
         <div class="form-group"><label>Sección</label>
-          <select id="ed-no-cat" onchange="document.getElementById('ed-no-entrev').style.display=this.value==='Entrevistas'?'':'none'">
+          <select id="ed-no-cat" onchange="document.getElementById('ed-no-persona').style.display=this.value==='Entrevistas'?'':'none'">
             ${['Información','Entrevistas'].map(c=>`<option value="${c}" ${obj.cat===c?'selected':''}>${c}</option>`).join('')}
           </select>
         </div>
@@ -12135,10 +12141,10 @@ function abrirModalEdicion(tipo,id,objOverride){
           <option value="dorado" ${obj.colorTexto==='dorado'?'selected':''}>Dorado</option>
         </select>
       </div>
-      <div id="ed-no-entrev" style="${obj.cat==='Entrevistas'?'':'display:none;'}border:1px solid rgba(201,162,39,.35);border-radius:10px;padding:12px;margin-top:6px">
-        <div style="font-size:12px;color:var(--dorado);font-family:'Rajdhani',sans-serif;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">🎙 Tarjeta de cita para compartir</div>
-        <div class="form-group"><label>Frase destacada (**negrita** entre asteriscos)</label><textarea id="ed-no-frase" rows="3" style="resize:vertical">${(obj.frase||'').replace(/</g,'&lt;')}</textarea></div>
-        <div class="form-row">
+      <div id="ed-no-entrev" style="border:1px solid rgba(201,162,39,.35);border-radius:10px;padding:12px;margin-top:6px">
+        <div style="font-size:12px;color:var(--dorado);font-family:'Rajdhani',sans-serif;text-transform:uppercase;letter-spacing:.6px;margin-bottom:8px">🖼 Tarjeta para compartir</div>
+        <div class="form-group"><label>Texto de la tarjeta (**negrita** entre asteriscos; en Información, vacío = título + bajada)</label><textarea id="ed-no-frase" rows="3" style="resize:vertical">${(obj.frase||'').replace(/</g,'&lt;')}</textarea></div>
+        <div class="form-row" id="ed-no-persona" style="${obj.cat==='Entrevistas'?'':'display:none'}">
           <div class="form-group"><label>Entrevistado</label><input type="text" id="ed-no-entrevistado" value="${(obj.entrevistado||'').replace(/"/g,'&quot;')}"/></div>
           <div class="form-group"><label>Medio / fuente</label><input type="text" id="ed-no-medio" value="${(obj.medio||'').replace(/"/g,'&quot;')}"/></div>
         </div>
@@ -12575,9 +12581,8 @@ function guardarEdicion(tipo,id){
       autor:val('ed-no-autor'),
       colorTexto:val('ed-no-color')||'blanco'
     };
-    if(val('ed-no-cat')==='Entrevistas'){
-      Object.assign(noticias[idx], { frase:val('ed-no-frase').trim(), entrevistado:val('ed-no-entrevistado').trim(), medio:val('ed-no-medio').trim(), tarjeta:val('ed-no-tarjeta')||'auto', tarjetaColor:val('ed-no-tarjeta-color')||'#1f1fd8' });
-    }
+    Object.assign(noticias[idx], { frase:val('ed-no-frase').trim(), tarjeta:val('ed-no-tarjeta')||'auto', tarjetaColor:val('ed-no-tarjeta-color')||'#1f1fd8' });
+    if(val('ed-no-cat')==='Entrevistas') Object.assign(noticias[idx], { entrevistado:val('ed-no-entrevistado').trim(), medio:val('ed-no-medio').trim() });
     if(window._fb){
       const copiaParaGuardar = {...noticias[idx]}; delete copiaParaGuardar._pendienteSync;
       window._fb.setNoticia(sid, copiaParaGuardar).then(()=>{
@@ -24697,7 +24702,14 @@ function _qcAjustar(ctx, txt, maxW, maxH, sMax, sMin){
     if(r.lines.length * Math.round(size * 1.22) <= maxH) break;
   }
   if(size < sMin) size = sMin;
-  return Object.assign(r, { size, lh: Math.round(size * 1.22), h: r.lines.length * Math.round(size * 1.22) });
+  const lh = Math.round(size * 1.22), permitidas = Math.max(1, Math.floor(maxH / lh));
+  if(r.lines.length > permitidas){            // no entra ni con la letra más chica: se corta con "…"
+    r.lines = r.lines.slice(0, permitidas);
+    const ult = r.lines[r.lines.length - 1], pw = ult.ws[ult.ws.length - 1];
+    ctx.font = `400 ${size}px ${QC_FF}`; const ew = ctx.measureText('…').width;
+    pw.parts.push({ t: '…', b: false, w: ew }); pw.w += ew; ult.w += ew;
+  }
+  return Object.assign(r, { size, lh, h: r.lines.length * lh });
 }
 function _qcTexto(ctx, L, x, y, align, color){
   if('letterSpacing' in ctx) ctx.letterSpacing = (L.size * 0.055).toFixed(2) + 'px';
@@ -24724,10 +24736,12 @@ function _qcPanel(ctx, img, x, y, w, h, fx, fy, velo, W, H){
   ctx.fillStyle = 'rgba(8,12,18,' + (blur || !img ? velo : Math.min(0.94, velo + 0.18)) + ')'; ctx.fillRect(x, y, w, h);
   ctx.restore();
 }
-function _qcIcono(ctx, cx, cy, r){
+function _qcIcono(ctx, cx, cy, r, tipo){
   ctx.save(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.font = `700 ${Math.round(r * 1.5)}px Georgia, "Times New Roman", serif`;
-  ctx.fillText('\u201C\u201D', cx, cy + r * 0.72); ctx.restore();
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+  if(tipo === 'info'){ ctx.font = `italic 700 ${Math.round(r * 1.45)}px Georgia, "Times New Roman", serif`; ctx.fillText('i', cx, cy + r * 0.5); }
+  else { ctx.font = `700 ${Math.round(r * 1.5)}px Georgia, "Times New Roman", serif`; ctx.fillText('\u201C\u201D', cx, cy + r * 0.72); }
+  ctx.restore();
 }
 function _qcPlay(ctx, cx, cy, s){
   ctx.save(); ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(cx - s * 0.45, cy - s / 2); ctx.lineTo(cx + s * 0.55, cy); ctx.lineTo(cx - s * 0.45, cy + s / 2); ctx.closePath(); ctx.fill(); ctx.restore();
@@ -24744,15 +24758,30 @@ function _qcAutor(ctx, nombre, fuente, x, y, align, sz){
   return fs + (fuente ? Math.round(fs * 1.1) : 0);
 }
 
+function _qcFecha(f){
+  const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(f || ''); if(!m) return f || '';
+  const meses = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  return (+m[1]) + ' de ' + (meses[+m[2] - 1] || '') + ' de ' + m[3];
+}
+// Busca un alto de texto que entre con letra de buen tamaño; si hace falta, el panel crece (extra)
+function _qcAjustarFlex(ctx, txt, maxW, base, sMax, sMin, sIdeal){
+  let r = null, extra = 0;
+  for(const e of [0, 70, 140, 210]){ r = _qcAjustar(ctx, txt, maxW, base + e, sMax, sMin); extra = e; if(r.size >= sIdeal) break; }
+  return { L: r, extra };
+}
 async function generarImagenEntrevista(n, id, liga){
   await _qcFuentes();
   const W = 1080, H = 1440;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
   const img = n.img ? await cargarImagenAsync(n.img) : null;
-  const frase = (n.frase || n.bajada || n.titulo || '').trim();
-  const nombre = (n.entrevistado || n.autor || liga).trim();
-  const fuente = (n.medio || (n.entrevistado ? (n.autor || liga) : liga)).trim();
+  const esInfo = n.cat !== 'Entrevistas';
+  const tit = (n.titulo || '').trim();
+  const compuesto = tit ? ('**' + tit.replace(/\*\*/g, '') + (/[.!?…]$/.test(tit) ? '**' : '.**') + (n.bajada ? ' ' + n.bajada.trim() : '')) : (n.bajada || '').trim();
+  const frase = esInfo ? ((n.frase || '').trim() || compuesto) : (n.frase || n.bajada || n.titulo || '').trim();
+  const nombre = esInfo ? (n.autor || 'Redacción').trim() : (n.entrevistado || n.autor || liga).trim();
+  const fuente = esInfo ? (_qcFecha(n.fecha) || 'Información') : (n.medio || (n.entrevistado ? (n.autor || liga) : liga)).trim();
+  const tipoIcono = esInfo ? 'info' : 'cita';
   const hayMedia = !!(n.audio || n.video);
   let tipo = n.tarjeta;
   if(!['izq', 'inf', 'sup', 'color'].includes(tipo)){
@@ -24776,7 +24805,7 @@ async function generarImagenEntrevista(n, id, liga){
     _qcTexto(ctx, L, 337, y0, 'left', '#ffffff');
     const cyI = yc + 12;
     ctx.fillStyle = '#ffffff'; ctx.fillRect(238, cyI - 155, 2, 87); ctx.fillRect(238, cyI + 68, 2, 87);
-    _qcIcono(ctx, 239, cyI, 42);
+    _qcIcono(ctx, 239, cyI, 42, tipoIcono);
     _qcAutor(ctx, nombre, fuente, 884, y0 + L.h + 95, 'right', 26);
     if(hayMedia) _qcPlay(ctx, 540, 1368, 18);
 
@@ -24789,31 +24818,29 @@ async function generarImagenEntrevista(n, id, liga){
     } else { ctx.fillStyle = '#121821'; ctx.fillRect(0, 0, 460, H); }
     const L = _qcAjustar(ctx, frase, 350, 600, 31, 21);
     const total = 84 + 62 + L.h + 72 + 56, top = Math.max(150, (H - total) / 2 - 10);
-    _qcIcono(ctx, 230, top + 42, 42);
+    _qcIcono(ctx, 230, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, 230, top + 84 + 62, 'center', '#ffffff');
     _qcAutor(ctx, nombre, fuente, 230, top + 84 + 62 + L.h + 72, 'center', 26);
     if(hayMedia) _qcPlay(ctx, 230, H - 70, 18);
 
   } else if(tipo === 'inf'){
-    const py = 910;
+    const fx = _qcAjustarFlex(ctx, frase, 880, 215, 34, 21, 25), L = fx.L, py = 910 - fx.extra;
     if(img){ _qcCover(ctx, img, 0, 0, W, H, 0.5, 0.25, 1); _qcPanel(ctx, img, 0, py, W, H - py, 0.5, 0.25, 0.72, W, H); }
     else { ctx.fillStyle = '#121821'; ctx.fillRect(0, py, W, H - py); }
-    const L = _qcAjustar(ctx, frase, 880, 215, 34, 21);
     const total = 84 + 42 + L.h + 38 + 56 + (hayMedia ? 52 : 0), top = py + Math.max(24, (H - py - total) / 2);
-    _qcIcono(ctx, W / 2, top + 42, 42);
+    _qcIcono(ctx, W / 2, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, W / 2, top + 84 + 42, 'center', '#ffffff');
     const ah = _qcAutor(ctx, nombre, fuente, W / 2, top + 84 + 42 + L.h + 38, 'center', 27);
     if(hayMedia) _qcPlay(ctx, W / 2, top + 84 + 42 + L.h + 38 + ah + 40, 18);
 
   } else { // 'sup'
-    const ph = 540;
+    const fx = _qcAjustarFlex(ctx, frase, 880, 190, 34, 21, 25), L = fx.L, ph = 540 + fx.extra;
     if(img){ _qcCover(ctx, img, 0, ph, W, H - ph, 0.5, 0.2, 1); }
     const g = ctx.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, '#06080c'); g.addColorStop(1, '#0d1118');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, ph);
     if(img){ ctx.save(); ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.rect(0, 0, W, ph); ctx.clip(); try{ ctx.filter = 'blur(20px)'; }catch(e){} _qcCover(ctx, img, -40, -40, W + 80, ph + 80, 0.5, 0.2, 1); ctx.restore(); }
-    const L = _qcAjustar(ctx, frase, 880, 190, 34, 21);
     const total = 84 + 42 + L.h + 38 + 56, top = Math.max(100, (ph - total) / 2 + 10);
-    _qcIcono(ctx, W / 2, top + 42, 42);
+    _qcIcono(ctx, W / 2, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, W / 2, top + 84 + 42, 'center', '#ffffff');
     _qcAutor(ctx, nombre, fuente, W / 2, top + 84 + 42 + L.h + 38, 'center', 27);
     if(hayMedia) _qcPlay(ctx, W - 44, ph - 52, 18);
@@ -24832,8 +24859,8 @@ async function generarImagenNoticia(noticiaId){
   const liga = id.nombre||'DEPORTEMAS';
   const W    = CV_W;
 
-  // Las Entrevistas se comparten como tarjeta de cita (1080×1440)
-  if(n.cat === 'Entrevistas') return generarImagenEntrevista(n, id, liga);
+  // Las noticias (Información y Entrevistas) se comparten como tarjeta (1080×1440)
+  return generarImagenEntrevista(n, id, liga);
 
   // (formato historia anterior, ya sin uso para Entrevistas) (1080×1920);
   // el resto de las noticias mantiene el formato feed (1080×1350).
