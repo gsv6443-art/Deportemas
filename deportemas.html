@@ -5333,6 +5333,7 @@ table.posiciones td:nth-child(8){
             <option value="radio">Cobertura radial (historia / reel 1080×1920)</option>
             <option value="albo">Albo de oro (campeones por temporada)</option>
             <option value="radial">Presentación de equipos (radial con el trofeo)</option>
+            <option value="entrenadores">Entrenadores (grilla de DT con foto)</option>
           </select>
         </div>
 
@@ -6187,6 +6188,43 @@ table.posiciones td:nth-child(8){
           <div class="form-group"><label style="font-size:10px">Zoom</label><input type="range" id="promo7-zoom" min="100" max="250" value="100"/></div>
           <div class="form-group"><label style="font-size:10px">Posición horizontal</label><input type="range" id="promo7-px" min="0" max="100" value="50"/></div>
           <div class="form-group"><label style="font-size:10px">Posición vertical</label><input type="range" id="promo7-py" min="0" max="100" value="30"/></div>
+        </div>
+
+                <div id="promo-dt-wrap" style="display:none">
+          <p style="font-size:10px;color:var(--gris);margin-bottom:12px;font-family:'Rajdhani',sans-serif">
+            Grilla de entrenadores tipo "Managers": título gigante, tarjetas con la foto de cada DT, escudo del club en una chapa hexagonal y el apellido debajo. Si hay más entrenadores que lugares, se reparten en varias imágenes lo más parejas posible. La foto de fondo (abajo) se usa desenfocada. Las fotos de los DT quedan en memoria: si recargás la página hay que volver a subirlas.
+          </p>
+          <div class="form-row">
+            <div class="form-group"><label>Título</label>
+              <input type="text" id="promoDt-titulo" maxlength="24" placeholder="ENTRENADORES"/></div>
+            <div class="form-group"><label>Subtítulo</label>
+              <input type="text" id="promoDt-sub" maxlength="30" placeholder="TEMPORADA 2026"/></div>
+          </div>
+          <div class="form-row">
+            <div class="form-group"><label>Tarjetas por imagen (máximo)</label>
+              <select id="promoDt-pp" onchange="_dtResumen()">
+                <option value="20">20 (5 × 4, como la referencia)</option>
+                <option value="16">16</option>
+                <option value="15">15 (5 × 3)</option>
+                <option value="12">12 (4 × 3)</option>
+                <option value="10">10 (5 × 2)</option>
+                <option value="8">8</option>
+                <option value="6">6</option>
+                <option value="4">4</option>
+              </select></div>
+            <div class="form-group"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:11px;margin-top:18px">
+              <input type="checkbox" id="promoDt-club" style="width:auto"/> Mostrar el nombre del club debajo del apellido</label></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+            <select id="promoDt-div" style="width:auto">
+              <option value="primera">Primera División</option>
+              <option value="segunda">Segunda División</option>
+            </select>
+            <button type="button" class="btn-edit" onclick="_dtCargarDiv()">⚡ Cargar los clubes de la división</button>
+            <button type="button" class="btn-edit" onclick="_dtAgregar()">＋ Agregar entrenador</button>
+          </div>
+          <div id="promo-dt-lista"></div>
+          <p id="promo-dt-resumen" style="font-size:11px;color:var(--gris);margin:8px 0 14px;font-family:'Rajdhani',sans-serif"></p>
         </div>
 
         <div class="form-group" id="promo-foto-comun">
@@ -18488,6 +18526,9 @@ function promoCambiarModo(){
   if(fc && modo === 'radial') fc.style.display = 'none';
   if(modo === 'radial') _radialClubes();
   if(modo === 'jugador') promoJugCantCambiar();
+  const rdt = document.getElementById('promo-dt-wrap');
+  if(rdt) rdt.style.display = modo === 'entrenadores' ? '' : 'none';
+  if(modo === 'entrenadores') promoDtInit();
 }
 
 function promoCargarPartido3(){
@@ -18552,6 +18593,7 @@ function promoLimpiarForm(){
   if(typeof campAjReset === 'function') campAjReset(true);
   { const pc = document.getElementById('promo-credito'); if(pc) pc.value = ''; }
   promoRachaLimpiar();
+  if(typeof promoDtLimpiar === 'function') promoDtLimpiar();
   promoJugadorLimpiar();
   if(typeof promoRadioLimpiar === 'function') promoRadioLimpiar();
   promoQuitarFoto();
@@ -19186,6 +19228,10 @@ function promoJugPreview(rapido){
 }
 
 function promoGenerar(){
+  if(document.getElementById('promo-modo') && document.getElementById('promo-modo').value === 'entrenadores'){
+    promoGenerarEntrenadores();
+    return;
+  }
   if(document.getElementById('promo-modo') && document.getElementById('promo-modo').value === 'albo'){
     promoGenerarAlbo();
     return;
@@ -21574,6 +21620,313 @@ async function generarImagenPromoCampeon(p){
   ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   if(p.foto) cvCreditoFoto(ctx, W, H, _promoCredito(), { yBottom: H - 70 });
   return canvas;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ENTRENADORES — grilla de DT con foto, escudo en chapa hexagonal y apellido
+   (formato inspirado en el afiche "MANAGERS" de la Serie A)
+   ═══════════════════════════════════════════════════════════════ */
+let _dtFilas = [];   // { club, nombre, nombreManual, foto, z, px, py }
+function _dtEsc(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;'); }
+function _dtApellido(dt){ const p = String(dt || '').trim().split(/\s+/).filter(Boolean); return p.length ? p[p.length-1] : ''; }
+function _dtDeClub(club){
+  try{ const f = getFichas()[normalizar(club)]; return (f && f.dt) ? f.dt : ''; }catch(e){ return ''; }
+}
+function promoDtInit(){ _dtRender(); }
+function promoDtLimpiar(){
+  _dtFilas = [];
+  ['promoDt-titulo','promoDt-sub'].forEach(i => { const el = document.getElementById(i); if(el) el.value = ''; });
+  const c = document.getElementById('promoDt-club'); if(c) c.checked = false;
+  const pp = document.getElementById('promoDt-pp'); if(pp) pp.value = '20';
+  _dtRender();
+}
+function _dtNuevaFila(club){
+  const dt = club ? _dtDeClub(club) : '';
+  return { club: club || '', nombre: _dtApellido(dt), nombreManual: false, foto: '', z: 100, px: 50, py: 18 };
+}
+function _dtAgregar(){ _dtFilas.push(_dtNuevaFila('')); _dtRender(); }
+function _dtQuitar(i){ _dtFilas.splice(i, 1); _dtRender(); }
+function _dtMover(i, d){
+  const j = i + d; if(j < 0 || j >= _dtFilas.length) return;
+  const t = _dtFilas[i]; _dtFilas[i] = _dtFilas[j]; _dtFilas[j] = t; _dtRender();
+}
+function _dtCargarDiv(){
+  const div = (document.getElementById('promoDt-div') || {}).value || 'primera';
+  const ya = new Set(_dtFilas.map(f => normalizar(f.club || '')));
+  const eqs = (data.equipos || []).filter(e => e.div === div).sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
+  let n = 0;
+  eqs.forEach(e => {
+    if(!e.nombre || ya.has(normalizar(e.nombre))) return;
+    _dtFilas.push(_dtNuevaFila(e.nombre)); n++;
+  });
+  if(!n) alert('No hay clubes nuevos para cargar en esa división (o ya están todos en la lista).');
+  _dtRender();
+}
+function _dtClub(i, v){
+  const f = _dtFilas[i]; if(!f) return;
+  f.club = String(v || '').trim();
+  const dt = _dtDeClub(f.club);
+  if(dt && !f.nombreManual){
+    f.nombre = _dtApellido(dt);
+    const el = document.getElementById('dt-nom-' + i); if(el) el.value = f.nombre;
+  }
+}
+function _dtNombre(i, v){ const f = _dtFilas[i]; if(!f) return; f.nombre = v; f.nombreManual = true; }
+function _dtEnc(i, k, v){ const f = _dtFilas[i]; if(f) f[k] = Number(v); }
+function _dtFoto(i, input){
+  const file = input.files && input.files[0]; if(!file) return;
+  comprimirABase64(file, 600, 0.86).then(url => {
+    const f = _dtFilas[i]; if(!f) return;
+    f.foto = url;
+    const th = document.getElementById('dt-th-' + i); if(th){ th.src = url; th.style.display = ''; }
+    _dtResumen();
+  });
+}
+function _dtQuitarFoto(i){
+  const f = _dtFilas[i]; if(!f) return;
+  f.foto = '';
+  const th = document.getElementById('dt-th-' + i); if(th){ th.src = ''; th.style.display = 'none'; }
+  _dtResumen();
+}
+function _dtReparto(n, pp){
+  const imgs = Math.max(1, Math.ceil(n / pp)), base = Math.floor(n / imgs), extra = n % imgs, out = [];
+  let k = 0;
+  for(let i = 0; i < imgs; i++){ const c = base + (i < extra ? 1 : 0); out.push([k, k + c]); k += c; }
+  return out;
+}
+function _dtResumen(){
+  const el = document.getElementById('promo-dt-resumen'); if(!el) return;
+  const n = _dtFilas.length, pp = parseInt((document.getElementById('promoDt-pp') || {}).value, 10) || 20;
+  if(!n){ el.textContent = ''; return; }
+  const g = _dtReparto(n, pp), sf = _dtFilas.filter(f => !f.foto).length;
+  el.textContent = n + ' entrenador' + (n !== 1 ? 'es' : '') + ' → ' + g.length + ' imagen' + (g.length !== 1 ? 'es' : '') +
+    ' (' + g.map(x => x[1] - x[0]).join(' + ') + ' tarjetas)' + (sf ? ' · ' + sf + ' sin foto' : '');
+}
+function _dtRender(){
+  const c = document.getElementById('promo-dt-lista'); if(!c) return;
+  if(!_dtFilas.length){
+    c.innerHTML = '<p style="font-size:12px;color:var(--gris);font-family:\'Rajdhani\',sans-serif">Todavía no hay entrenadores. Cargá los clubes de una división o agregalos de a uno.</p>';
+    _dtResumen(); return;
+  }
+  const sl = (i, k, lab, min, max, val) =>
+    '<div class="form-group" style="margin-bottom:4px"><label style="font-size:10px">' + lab + '</label>' +
+    '<input type="range" min="' + min + '" max="' + max + '" value="' + val + '" style="width:100%" oninput="_dtEnc(' + i + ',\'' + k + '\',this.value)"/></div>';
+  c.innerHTML = _dtFilas.map((f, i) =>
+    '<div style="border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px;margin-bottom:8px">' +
+      '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">' +
+        '<span style="font-family:\'Bebas Neue\',sans-serif;color:var(--dorado);font-size:20px;min-width:24px">' + (i + 1) + '</span>' +
+        '<input type="text" list="promo-equipos-datalist" value="' + _dtEsc(f.club) + '" placeholder="Club" style="flex:1 1 150px;min-width:0" onchange="_dtClub(' + i + ',this.value)"/>' +
+        '<input type="text" id="dt-nom-' + i + '" value="' + _dtEsc(f.nombre) + '" placeholder="Apellido del DT" style="flex:1 1 130px;min-width:0" oninput="_dtNombre(' + i + ',this.value)"/>' +
+      '</div>' +
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+        '<img id="dt-th-' + i + '" src="' + _dtEsc(f.foto) + '" alt="" style="width:44px;height:54px;object-fit:cover;object-position:top;border-radius:6px;background:#222;' + (f.foto ? '' : 'display:none') + '"/>' +
+        '<label class="btn-edit" style="cursor:pointer;margin:0">📷 Foto<input type="file" accept="image/*" style="display:none" onchange="_dtFoto(' + i + ',this)"/></label>' +
+        '<button type="button" class="btn-edit" onclick="_dtQuitarFoto(' + i + ')">Sin foto</button>' +
+        '<button type="button" class="btn-edit" onclick="_dtMover(' + i + ',-1)">↑</button>' +
+        '<button type="button" class="btn-edit" onclick="_dtMover(' + i + ',1)">↓</button>' +
+        '<button type="button" class="btn-edit" onclick="_dtQuitar(' + i + ')">✕</button>' +
+      '</div>' +
+      '<details style="margin-top:6px"><summary style="cursor:pointer;font-family:\'Rajdhani\',sans-serif;font-size:11px;letter-spacing:1px;color:var(--gris)">ENCUADRE DE LA FOTO</summary>' +
+        sl(i, 'z', 'Zoom', 100, 300, f.z) + sl(i, 'px', 'Posición horizontal', 0, 100, f.px) + sl(i, 'py', 'Posición vertical', 0, 100, f.py) +
+      '</details>' +
+    '</div>'
+  ).join('');
+  _dtResumen();
+}
+function promoGenerarEntrenadores(){
+  const val = id => ((document.getElementById(id) || {}).value || '').trim();
+  const filas = _dtFilas.filter(f => f.club || f.nombre || f.foto);
+  if(!filas.length){ alert('Cargá al menos un entrenador.'); return; }
+  const sf = filas.filter(f => !f.foto).length;
+  if(sf && !confirm(sf + ' tarjeta' + (sf !== 1 ? 's' : '') + ' sin foto (se verá una silueta). ¿Generar igual?')) return;
+  const p = {
+    titulo: val('promoDt-titulo'), sub: val('promoDt-sub'),
+    pp: parseInt(val('promoDt-pp'), 10) || 20,
+    mostrarClub: !!(document.getElementById('promoDt-club') || {}).checked,
+    filas: JSON.parse(JSON.stringify(filas)),
+    foto: _promoFoto || '', credito: _promoCredito()
+  };
+  abrirShare(() => generarImagenEntrenadores(p));
+}
+
+async function generarImagenEntrenadores(p){
+  await document.fonts.ready;
+  const id = getIdentidad();
+  const W = CV_W, H = CV_H, CX = W / 2;
+  const FB = '"Bebas Neue", Arial, sans-serif', FR = '"Rajdhani", Arial, sans-serif';
+  const [bgImg, logoImg] = await Promise.all([cargarImagenAsync(p.foto), cvImgAsync(id.logo)]);
+  const fotos = await Promise.all(p.filas.map(f => cargarImagenAsync(f.foto)));
+  const grupos = _dtReparto(p.filas.length, Math.max(1, p.pp || 20));
+  const COLS = [0, 1, 2, 3, 2, 3, 3, 4, 4, 3, 5, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5];
+  const anio = new Date().getFullYear();
+  const titulo = (p.titulo || 'ENTRENADORES').toUpperCase();
+  const sub = (p.sub || ('TEMPORADA ' + anio)).toUpperCase();
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const out = [];
+
+  for(let g = 0; g < grupos.length; g++){
+    const [a, b] = grupos[g], n = b - a;
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const ctx = cv.getContext('2d');
+    ctx.textBaseline = 'alphabetic';
+    const setLS = v => { if('letterSpacing' in ctx) ctx.letterSpacing = v; };
+
+    // ── Fondo: foto desenfocada (o negro con brillo dorado) ──
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, '#1a1a20'); bg.addColorStop(1, '#08080a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    if(bgImg){
+      const iw = bgImg.naturalWidth || bgImg.width || 1, ih = bgImg.naturalHeight || bgImg.height || 1;
+      const sc = Math.max(W / iw, H / ih) * ('filter' in ctx ? 1.08 : 1);
+      const dw = iw * sc, dh = ih * sc;
+      if('filter' in ctx) ctx.filter = 'blur(16px)';
+      ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      ctx.filter = 'none';
+      ctx.fillStyle = 'rgba(0,0,0,0.52)'; ctx.fillRect(0, 0, W, H);
+    }
+    const rg = ctx.createRadialGradient(CX, 300, 30, CX, 300, 760);
+    rg.addColorStop(0, 'rgba(201,162,39,0.24)'); rg.addColorStop(1, 'rgba(201,162,39,0)');
+    ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
+
+    // ── Logo de la liga (arriba a la derecha) ──
+    if(logoImg){
+      const ls = 104, lx = W - 60 - ls, ly = 40;
+      ctx.save(); ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2, 0, Math.PI * 2); ctx.clip();
+      cvDrawEscudoImg(ctx, logoImg, lx, ly, ls); ctx.restore();
+      ctx.lineWidth = 3; ctx.strokeStyle = C.DORADO;
+      ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2 + 1, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // ── Título gigante ──
+    const maxTW = W - 120;
+    ctx.font = `400 100px ${FB}`;
+    const ts = Math.min(260, 100 * maxTW / Math.max(1, ctx.measureText(titulo).width));
+    ctx.font = `400 ${ts}px ${FB}`;
+    const tw = ctx.measureText(titulo).width;
+    const tBase = 138 + ts * 0.72;
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+    ctx.fillText(titulo, CX, tBase);
+    ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+
+    // ── Subtítulo con letras muy espaciadas (los números en dorado) ──
+    {
+      const subS = 34, sBase = tBase + 58;
+      ctx.font = `700 ${subS}px ${FR}`; ctx.textAlign = 'left';
+      const chars = [...sub], ws = chars.map(ch => ctx.measureText(ch).width);
+      const suma = ws.reduce((x, y) => x + y, 0);
+      const target = Math.min(tw, maxTW);
+      const sp = chars.length > 1 ? Math.min(44, Math.max(2, (target - suma) / (chars.length - 1))) : 0;
+      let x = CX - (suma + sp * (chars.length - 1)) / 2;
+      chars.forEach((ch, k) => {
+        ctx.fillStyle = /\d/.test(ch) ? C.DORADO : 'rgba(255,255,255,0.80)';
+        ctx.fillText(ch, x, sBase); x += ws[k] + sp;
+      });
+    }
+    const gridTop = tBase + 58 + 28;
+    const gridBot = H - (grupos.length > 1 ? 62 : 48);
+    const availH = gridBot - gridTop;
+
+    // ── Medidas de la grilla ──
+    const cols = COLS[Math.min(n, 20)] || 5, rows = Math.ceil(n / cols);
+    const gx = cols >= 5 ? 22 : 26, gy = 14;
+    const dims = w => {
+      const bs = clamp(w * 0.36, 44, 74), nameS = clamp(w * 0.15, 20, 32), clubS = Math.round(nameS * 0.62);
+      return { bs, nameS, clubS, labelH: bs * 0.28 + 10 + nameS + 6 + (p.mostrarClub ? clubS + 6 : 0) };
+    };
+    // Las tarjetas se mantienen verticales (alto ≥ ancho): si no entran, se achican
+    let cw = Math.min(300, (W - 120 - (cols - 1) * gx) / cols);
+    while(cw > 100 && rows * (cw * 1.0 + dims(cw).labelH) + (rows - 1) * gy > availH) cw -= 2;
+    const { bs, nameS, clubS, labelH } = dims(cw);
+    const ph = Math.min(cw * 1.22, (availH - (rows - 1) * gy) / rows - labelH);
+    const bloqueH = rows * (ph + labelH) + (rows - 1) * gy;
+    let y0 = gridTop + Math.max(0, (availH - bloqueH) / 2);
+
+    // ── Tarjetas ──
+    for(let r = 0; r < rows; r++){
+      const enFila = Math.min(cols, n - r * cols);
+      const rowW = enFila * cw + (enFila - 1) * gx;
+      const xr = (W - rowW) / 2;
+      const y = y0 + r * (ph + labelH + gy);
+      for(let c = 0; c < enFila; c++){
+        const idx = a + r * cols + c, f = p.filas[idx], img = fotos[idx];
+        const x = xr + c * (cw + gx), rad = Math.round(cw * 0.12);
+        // marco + fondo
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
+        cvRoundRect(ctx, x, y, cw, ph, rad); ctx.fillStyle = '#202026'; ctx.fill();
+        ctx.restore();
+        ctx.save();
+        cvRoundRect(ctx, x, y, cw, ph, rad); ctx.clip();
+        const gf = ctx.createLinearGradient(0, y, 0, y + ph);
+        gf.addColorStop(0, '#3c3c46'); gf.addColorStop(1, '#16161b');
+        ctx.fillStyle = gf; ctx.fillRect(x, y, cw, ph);
+        if(img){
+          const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
+          const sc = Math.max(cw / iw, ph / ih) * ((f.z || 100) / 100);
+          const dw = iw * sc, dh = ih * sc;
+          const dx = x - (dw - cw) * ((f.px == null ? 50 : f.px) / 100);
+          const dy = y - (dh - ph) * ((f.py == null ? 18 : f.py) / 100);
+          ctx.drawImage(img, dx, dy, dw, dh);
+        } else {
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          ctx.beginPath(); ctx.arc(x + cw / 2, y + ph * 0.38, cw * 0.19, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(x + cw / 2, y + ph * 0.98, cw * 0.36, ph * 0.40, 0, Math.PI, 0); ctx.fill();
+        }
+        const gs = ctx.createLinearGradient(0, y + ph * 0.55, 0, y + ph);
+        gs.addColorStop(0, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,0.55)');
+        ctx.fillStyle = gs; ctx.fillRect(x, y, cw, ph);
+        ctx.restore();
+        cvRoundRect(ctx, x, y, cw, ph, rad);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        // chapa hexagonal con el escudo
+        const bcx = x + cw / 2, bcy = y + ph - bs * 0.22;
+        if(f.club){
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+          ctx.beginPath();
+          for(let k = 0; k < 6; k++){
+            const ang = -Math.PI / 2 + k * Math.PI / 3;
+            const px = bcx + Math.cos(ang) * bs / 2, py = bcy + Math.sin(ang) * bs / 2;
+            if(k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.fillStyle = '#0e0e12'; ctx.fill();
+          ctx.restore();
+          ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = C.DORADO; ctx.stroke();
+          const cs = bs * 0.58;
+          await cvDrawEscudoCompleto(ctx, f.club, bcx - cs / 2, bcy - cs / 2, cs);
+        }
+
+        // apellido (y club)
+        const yName = y + ph + bs * 0.28 + 10 + nameS / 2;
+        const maxNW = cw + gx - 6;
+        let ns = nameS; const nom = String(f.nombre || f.club || '').toUpperCase();
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; setLS('1px');
+        ctx.font = `700 ${ns}px ${FR}`;
+        while(ns > 15 && ctx.measureText(nom).width > maxNW){ ns--; ctx.font = `700 ${ns}px ${FR}`; }
+        ctx.fillStyle = '#ffffff';
+        ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
+        cvFillTextTrunc(ctx, nom, x + cw / 2, yName, maxNW);
+        ctx.shadowBlur = 0;
+        if(p.mostrarClub && f.club && f.nombre){
+          ctx.font = `600 ${clubS}px ${FR}`; ctx.fillStyle = C.DORADO2;
+          cvFillTextTrunc(ctx, String(f.club).toUpperCase(), x + cw / 2, yName + nameS / 2 + clubS * 0.7 + 2, maxNW);
+        }
+        setLS('0px'); ctx.textBaseline = 'alphabetic';
+      }
+    }
+
+    if(grupos.length > 1){
+      ctx.font = `700 22px ${FR}`; ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.textAlign = 'right'; ctx.fillText((g + 1) + ' / ' + grupos.length, W - 60, H - 22);
+    }
+    if(bgImg && p.credito) cvCreditoFoto(ctx, W, H, p.credito, { yBottom: H - 60 });
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    cv._nombreArchivo = 'entrenadores-' + (g + 1);
+    out.push(cv);
+  }
+  return out;
 }
 
 async function generarImagenPromoRacha(p){
