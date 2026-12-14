@@ -6215,6 +6215,11 @@ table.posiciones td:nth-child(8){
             <div class="form-group"><label style="display:flex;align-items:center;gap:8px;text-transform:none;font-size:11px;margin-top:18px">
               <input type="checkbox" id="promoDt-club" style="width:auto"/> Mostrar el nombre del club debajo del apellido</label></div>
           </div>
+          <div class="form-group"><label>Chapa del escudo</label>
+            <select id="promoDt-chapa">
+              <option value="club">Del color del club (como la referencia)</option>
+              <option value="negra">Negra con borde dorado</option>
+            </select></div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
             <select id="promoDt-div" style="width:auto">
               <option value="primera">Primera División</option>
@@ -21637,6 +21642,7 @@ function promoDtLimpiar(){
   _dtFilas = [];
   ['promoDt-titulo','promoDt-sub'].forEach(i => { const el = document.getElementById(i); if(el) el.value = ''; });
   const c = document.getElementById('promoDt-club'); if(c) c.checked = false;
+  const ch = document.getElementById('promoDt-chapa'); if(ch) ch.value = 'club';
   const pp = document.getElementById('promoDt-pp'); if(pp) pp.value = '20';
   _dtRender();
 }
@@ -21743,6 +21749,7 @@ function promoGenerarEntrenadores(){
     titulo: val('promoDt-titulo'), sub: val('promoDt-sub'),
     pp: parseInt(val('promoDt-pp'), 10) || 20,
     mostrarClub: !!(document.getElementById('promoDt-club') || {}).checked,
+    chapa: val('promoDt-chapa') || 'club',
     filas: JSON.parse(JSON.stringify(filas)),
     foto: _promoFoto || '', credito: _promoCredito()
   };
@@ -21756,6 +21763,13 @@ async function generarImagenEntrenadores(p){
   const FB = '"Bebas Neue", Arial, sans-serif', FR = '"Rajdhani", Arial, sans-serif';
   const [bgImg, logoImg] = await Promise.all([cargarImagenAsync(p.foto), cvImgAsync(id.logo)]);
   const fotos = await Promise.all(p.filas.map(f => cargarImagenAsync(f.foto)));
+  // Color principal de cada escudo (para rellenar la chapa hexagonal, como en la referencia)
+  const colores = {};
+  if(p.chapa !== 'negra'){
+    for(const f of p.filas){
+      if(f.club && !(f.club in colores)) colores[f.club] = await _alboColorEscudo(f.club);
+    }
+  }
   const grupos = _dtReparto(p.filas.length, Math.max(1, p.pp || 20));
   const COLS = [0, 1, 2, 3, 2, 3, 3, 4, 4, 3, 5, 4, 4, 5, 5, 5, 4, 5, 5, 5, 5];
   const anio = new Date().getFullYear();
@@ -21782,65 +21796,65 @@ async function generarImagenEntrenadores(p){
       if('filter' in ctx) ctx.filter = 'blur(16px)';
       ctx.drawImage(bgImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
       ctx.filter = 'none';
-      ctx.fillStyle = 'rgba(0,0,0,0.52)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, W, H);
     }
-    const rg = ctx.createRadialGradient(CX, 300, 30, CX, 300, 760);
-    rg.addColorStop(0, 'rgba(201,162,39,0.24)'); rg.addColorStop(1, 'rgba(201,162,39,0)');
+    const rg = ctx.createRadialGradient(CX, 260, 30, CX, 260, 720);
+    rg.addColorStop(0, 'rgba(201,162,39,0.22)'); rg.addColorStop(1, 'rgba(201,162,39,0)');
     ctx.fillStyle = rg; ctx.fillRect(0, 0, W, H);
 
-    // ── Logo de la liga (arriba a la derecha) ──
+    // ── Logo de la liga: chico, en el margen derecho (sin pisar el título) ──
     if(logoImg){
-      const ls = 104, lx = W - 60 - ls, ly = 40;
+      const ls = 78, lx = W - 34 - ls, ly = 30;
       ctx.save(); ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2, 0, Math.PI * 2); ctx.clip();
       cvDrawEscudoImg(ctx, logoImg, lx, ly, ls); ctx.restore();
-      ctx.lineWidth = 3; ctx.strokeStyle = C.DORADO;
+      ctx.lineWidth = 2.5; ctx.strokeStyle = C.DORADO;
       ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2 + 1, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // ── Título gigante ──
-    const maxTW = W - 120;
+    // ── Título gigante (ancho ≈ 77 % de la imagen, con aire a los costados) ──
+    const maxTW = W - 2 * 124;
     ctx.font = `400 100px ${FB}`;
-    const ts = Math.min(260, 100 * maxTW / Math.max(1, ctx.measureText(titulo).width));
+    const ts = Math.min(250, 100 * maxTW / Math.max(1, ctx.measureText(titulo).width));
     ctx.font = `400 ${ts}px ${FB}`;
     const tw = ctx.measureText(titulo).width;
-    const tBase = 138 + ts * 0.72;
+    const tBase = 84 + ts * 0.72;
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 4;
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 4;
     ctx.fillText(titulo, CX, tBase);
     ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
 
-    // ── Subtítulo con letras muy espaciadas (los números en dorado) ──
+    // ── Subtítulo: letras muy espaciadas, de borde a borde del título ──
+    const sBase = tBase + 54;
     {
-      const subS = 34, sBase = tBase + 58;
-      ctx.font = `700 ${subS}px ${FR}`; ctx.textAlign = 'left';
+      ctx.font = `700 32px ${FR}`; ctx.textAlign = 'left';
       const chars = [...sub], ws = chars.map(ch => ctx.measureText(ch).width);
       const suma = ws.reduce((x, y) => x + y, 0);
-      const target = Math.min(tw, maxTW);
-      const sp = chars.length > 1 ? Math.min(44, Math.max(2, (target - suma) / (chars.length - 1))) : 0;
+      const sp = chars.length > 1 ? clamp((tw - suma) / (chars.length - 1), 2, 80) : 0;
       let x = CX - (suma + sp * (chars.length - 1)) / 2;
       chars.forEach((ch, k) => {
-        ctx.fillStyle = /\d/.test(ch) ? C.DORADO : 'rgba(255,255,255,0.80)';
+        ctx.fillStyle = /\d/.test(ch) ? C.DORADO : 'rgba(255,255,255,0.82)';
         ctx.fillText(ch, x, sBase); x += ws[k] + sp;
       });
     }
-    const gridTop = tBase + 58 + 28;
-    const gridBot = H - (grupos.length > 1 ? 62 : 48);
+    const gridTop = sBase + 36;
+    const gridBot = H - (grupos.length > 1 ? 58 : 44);
     const availH = gridBot - gridTop;
 
     // ── Medidas de la grilla ──
     const cols = COLS[Math.min(n, 20)] || 5, rows = Math.ceil(n / cols);
-    const gx = cols >= 5 ? 22 : 26, gy = 14;
+    const GW = W - 2 * 100, gy = 22, gxMin = 22;
     const dims = w => {
-      const bs = clamp(w * 0.36, 44, 74), nameS = clamp(w * 0.15, 20, 32), clubS = Math.round(nameS * 0.62);
-      return { bs, nameS, clubS, labelH: bs * 0.28 + 10 + nameS + 6 + (p.mostrarClub ? clubS + 6 : 0) };
+      const bs = clamp(w * 0.34, 40, 66), nameS = clamp(w * 0.14, 19, 30), clubS = Math.round(nameS * 0.62);
+      return { bs, nameS, clubS, labelH: bs * 0.13 + 12 + nameS + 6 + (p.mostrarClub ? clubS + 6 : 0) };
     };
-    // Las tarjetas se mantienen verticales (alto ≥ ancho): si no entran, se achican
-    let cw = Math.min(300, (W - 120 - (cols - 1) * gx) / cols);
-    while(cw > 100 && rows * (cw * 1.0 + dims(cw).labelH) + (rows - 1) * gy > availH) cw -= 2;
+    // Tarjetas verticales (alto ≈ 1,22 × ancho, como en la referencia); si no entran, se achican
+    let cw = Math.min(300, (GW - (cols - 1) * gxMin) / cols);
+    while(cw > 90 && rows * (cw * 1.12 + dims(cw).labelH) + (rows - 1) * gy > availH) cw -= 2;
     const { bs, nameS, clubS, labelH } = dims(cw);
     const ph = Math.min(cw * 1.22, (availH - (rows - 1) * gy) / rows - labelH);
+    const gx = cols > 1 ? clamp((GW - cols * cw) / (cols - 1), gxMin, 60) : 0;
     const bloqueH = rows * (ph + labelH) + (rows - 1) * gy;
-    let y0 = gridTop + Math.max(0, (availH - bloqueH) / 2);
+    const y0 = gridTop + Math.max(0, (availH - bloqueH) / 2);
 
     // ── Tarjetas ──
     for(let r = 0; r < rows; r++){
@@ -21850,8 +21864,7 @@ async function generarImagenEntrenadores(p){
       const y = y0 + r * (ph + labelH + gy);
       for(let c = 0; c < enFila; c++){
         const idx = a + r * cols + c, f = p.filas[idx], img = fotos[idx];
-        const x = xr + c * (cw + gx), rad = Math.round(cw * 0.12);
-        // marco + fondo
+        const x = xr + c * (cw + gx), rad = Math.round(cw * 0.15);
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 6;
         cvRoundRect(ctx, x, y, cw, ph, rad); ctx.fillStyle = '#202026'; ctx.fill();
@@ -21859,7 +21872,7 @@ async function generarImagenEntrenadores(p){
         ctx.save();
         cvRoundRect(ctx, x, y, cw, ph, rad); ctx.clip();
         const gf = ctx.createLinearGradient(0, y, 0, y + ph);
-        gf.addColorStop(0, '#3c3c46'); gf.addColorStop(1, '#16161b');
+        gf.addColorStop(0, '#454550'); gf.addColorStop(1, '#17171c');
         ctx.fillStyle = gf; ctx.fillRect(x, y, cw, ph);
         if(img){
           const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
@@ -21873,38 +21886,50 @@ async function generarImagenEntrenadores(p){
           ctx.beginPath(); ctx.arc(x + cw / 2, y + ph * 0.38, cw * 0.19, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.ellipse(x + cw / 2, y + ph * 0.98, cw * 0.36, ph * 0.40, 0, Math.PI, 0); ctx.fill();
         }
-        const gs = ctx.createLinearGradient(0, y + ph * 0.55, 0, y + ph);
-        gs.addColorStop(0, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,0.55)');
+        const gs = ctx.createLinearGradient(0, y + ph * 0.6, 0, y + ph);
+        gs.addColorStop(0, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,0.45)');
         ctx.fillStyle = gs; ctx.fillRect(x, y, cw, ph);
         ctx.restore();
         cvRoundRect(ctx, x, y, cw, ph, rad);
-        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 1.5; ctx.stroke();
 
-        // chapa hexagonal con el escudo
-        const bcx = x + cw / 2, bcy = y + ph - bs * 0.22;
+        // chapa hexagonal (punta arriba) pegada al borde inferior de la tarjeta
+        const bcx = x + cw / 2, bcy = y + ph - bs * 0.37;
         if(f.club){
+          const club = p.chapa !== 'negra';
+          const R = bs / 2 - 3;
           ctx.save();
           ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
           ctx.beginPath();
           for(let k = 0; k < 6; k++){
             const ang = -Math.PI / 2 + k * Math.PI / 3;
-            const px = bcx + Math.cos(ang) * bs / 2, py = bcy + Math.sin(ang) * bs / 2;
+            const px = bcx + Math.cos(ang) * R, py = bcy + Math.sin(ang) * R;
             if(k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
           }
-          ctx.closePath(); ctx.fillStyle = '#0e0e12'; ctx.fill();
+          ctx.closePath();
+          const col = club ? (colores[f.club] || '#2a2a2a') : '#0e0e12';
+          ctx.fillStyle = col; ctx.fill();
+          ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = col; ctx.stroke();   // esquinas redondeadas
           ctx.restore();
-          ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = C.DORADO; ctx.stroke();
-          const cs = bs * 0.58;
+          ctx.beginPath();
+          for(let k = 0; k < 6; k++){
+            const ang = -Math.PI / 2 + k * Math.PI / 3;
+            const px = bcx + Math.cos(ang) * (R + 2), py = bcy + Math.sin(ang) * (R + 2);
+            if(k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.closePath(); ctx.lineJoin = 'round';
+          ctx.lineWidth = club ? 2.5 : 3; ctx.strokeStyle = club ? 'rgba(255,255,255,0.85)' : C.DORADO; ctx.stroke();
+          const cs = bs * 0.70;
           await cvDrawEscudoCompleto(ctx, f.club, bcx - cs / 2, bcy - cs / 2, cs);
         }
 
         // apellido (y club)
-        const yName = y + ph + bs * 0.28 + 10 + nameS / 2;
+        const yName = y + ph + bs * 0.13 + 12 + nameS / 2;
         const maxNW = cw + gx - 6;
         let ns = nameS; const nom = String(f.nombre || f.club || '').toUpperCase();
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; setLS('1px');
         ctx.font = `700 ${ns}px ${FR}`;
-        while(ns > 15 && ctx.measureText(nom).width > maxNW){ ns--; ctx.font = `700 ${ns}px ${FR}`; }
+        while(ns > 14 && ctx.measureText(nom).width > maxNW){ ns--; ctx.font = `700 ${ns}px ${FR}`; }
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 8;
         cvFillTextTrunc(ctx, nom, x + cw / 2, yName, maxNW);
