@@ -6192,7 +6192,7 @@ table.posiciones td:nth-child(8){
 
                 <div id="promo-dt-wrap" style="display:none">
           <p style="font-size:10px;color:var(--gris);margin-bottom:12px;font-family:'Rajdhani',sans-serif">
-            Grilla de entrenadores tipo "Managers": título gigante, tarjetas con la foto de cada DT, escudo del club en una chapa hexagonal y el apellido debajo. Si hay más entrenadores que lugares, se reparten en varias imágenes lo más parejas posible. Si la foto del DT es un recorte sin fondo (PNG con transparencia), la cabeza sobresale del recuadro como en el afiche; se detecta sola y se puede desactivar por fila. La foto de fondo (abajo) se usa desenfocada. Las fotos de los DT quedan en memoria: si recargás la página hay que volver a subirlas.
+            Grilla de entrenadores tipo "Managers": título gigante, tarjetas con la foto de cada DT, escudo del club en una chapa hexagonal y el apellido debajo. Si hay más entrenadores que lugares, se reparten en varias imágenes lo más parejas posible. Cada DT puede tener una foto normal (se ve dentro del recuadro) y, además, el recorte PNG de esa misma foto, sin fondo: se superpone y la cabeza sobresale del recuadro como en el afiche. Las dos imágenes tienen que ser la misma foto, con el mismo encuadre, para que coincidan. Si subís solo el recorte, también funciona. La foto de fondo (abajo) se usa desenfocada. Las fotos de los DT quedan en memoria: si recargás la página hay que volver a subirlas.
           </p>
           <div class="form-row">
             <div class="form-group"><label>Título</label>
@@ -6233,6 +6233,19 @@ table.posiciones td:nth-child(8){
               <option value="0.14" selected>Normal</option>
               <option value="0.22">Mucho</option>
             </select></div>
+          <div class="form-row">
+            <div class="form-group"><label>Afiche individual: formato</label>
+              <select id="promoDt-indFormato">
+                <option value="feed">Feed (4:5)</option>
+                <option value="historia">Historia (9:16)</option>
+              </select></div>
+            <div class="form-group"><label>Afiche individual: fondo</label>
+              <select id="promoDt-indFondo">
+                <option value="club">Color del club</option>
+                <option value="azul">Azul (igual que la grilla)</option>
+              </select></div>
+          </div>
+          <p style="font-size:10px;color:var(--gris);margin:-4px 0 10px;font-family:'Rajdhani',sans-serif">Cada fila tiene un botón "🖼 Individual" que arma el afiche de ese entrenador con su foto, su recorte, el escudo y el apellido grande.</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
             <select id="promoDt-div" style="width:auto">
               <option value="primera">Primera División</option>
@@ -21658,12 +21671,14 @@ function promoDtLimpiar(){
   const ch = document.getElementById('promoDt-chapa'); if(ch) ch.value = 'club';
   const fo = document.getElementById('promoDt-fondo'); if(fo) fo.value = 'azul';
   const sa = document.getElementById('promoDt-salida'); if(sa) sa.value = '0.14';
+  const ifo = document.getElementById('promoDt-indFormato'); if(ifo) ifo.value = 'feed';
+  const ifd = document.getElementById('promoDt-indFondo'); if(ifd) ifd.value = 'club';
   const pp = document.getElementById('promoDt-pp'); if(pp) pp.value = '20';
   _dtRender();
 }
 function _dtNuevaFila(club){
   const dt = club ? _dtDeClub(club) : '';
-  return { club: club || '', nombre: _dtApellido(dt), nombreManual: false, foto: '', z: 100, px: 50, py: 18, color: '', sale: false };
+  return { club: club || '', nombre: _dtApellido(dt), nombreManual: false, foto: '', z: 100, px: 50, py: 18, color: '', sale: false, recorte: '', rbox: null };
 }
 function _dtAgregar(){ _dtFilas.push(_dtNuevaFila('')); _dtRender(); }
 function _dtQuitar(i){ _dtFilas.splice(i, 1); _dtRender(); }
@@ -21699,14 +21714,14 @@ function _dtColorAuto(i){
   const f = _dtFilas[i]; if(!f) return; f.color = '';
   const el = document.getElementById('dt-col-' + i); if(el){ el.style.opacity = '.4'; el.value = '#888888'; }
 }
-// Lee la foto, la achica y detecta si es un recorte con transparencia (PNG sin fondo).
-// Si lo es, se recorta el margen vacío y se guarda como PNG para que la cabeza pueda sobresalir de la tarjeta.
+// Lee una imagen, la achica y detecta si tiene transparencia (PNG sin fondo).
+// Devuelve la imagen completa (sin recortar, para que coincida con la foto normal) y la caja donde hay persona (en fracciones 0–1).
 function _dtProcesarImg(img, maxW){
   const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
   const sc = Math.min(1, maxW / iw), w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
   const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
-  let sale = false, url = '';
+  let sale = false, url = '', box = null;
   try{
     const d = cx.getImageData(0, 0, w, h).data;
     let trans = 0, x0 = w, y0 = h, x1 = -1, y1 = -1;
@@ -21717,35 +21732,40 @@ function _dtProcesarImg(img, maxW){
     }
     if(trans > w * h * 0.02 && x1 >= x0 && y1 >= y0){
       sale = true;
-      x0 = Math.max(0, x0 - 2); y0 = Math.max(0, y0 - 2); x1 = Math.min(w - 1, x1 + 2); y1 = Math.min(h - 1, y1 + 2);
-      const w2 = x1 - x0 + 1, h2 = y1 - y0 + 1, c2 = document.createElement('canvas'); c2.width = w2; c2.height = h2;
-      c2.getContext('2d').drawImage(cv, x0, y0, w2, h2, 0, 0, w2, h2);
-      url = c2.toDataURL('image/png');
+      box = [Math.max(0, x0 - 2) / w, Math.max(0, y0 - 2) / h, Math.min(w, x1 + 3) / w, Math.min(h, y1 + 3) / h];
+      url = cv.toDataURL('image/png');
     }
-  }catch(e){ sale = false; url = ''; }
+  }catch(e){ sale = false; url = ''; box = null; }
   if(!url) url = cv.toDataURL('image/jpeg', 0.88);
-  return { url, sale };
+  return { url, sale, box };
 }
-function _dtFoto(i, input){
+function _dtLeer(input, cb){
   const file = input.files && input.files[0]; if(!file) return;
   const u = URL.createObjectURL(file), im = new Image();
-  im.onload = () => {
-    try{
-      const r = _dtProcesarImg(im, 700), f = _dtFilas[i];
-      if(f){ f.foto = r.url; f.sale = r.sale; f.z = 100; f.px = 50; f.py = r.sale ? 0 : 18; }
-    }finally{ URL.revokeObjectURL(u); }
-    _dtRender();
-  };
+  im.onload = () => { try{ cb(_dtProcesarImg(im, 700)); }finally{ URL.revokeObjectURL(u); } _dtRender(); };
   im.onerror = () => { URL.revokeObjectURL(u); alert('No se pudo leer esa imagen.'); };
   im.src = u;
 }
-function _dtSale(i, v){ const f = _dtFilas[i]; if(!f) return; f.sale = !!v; f.py = v ? 0 : 18; _dtRender(); }
-function _dtQuitarFoto(i){
-  const f = _dtFilas[i]; if(!f) return;
-  f.foto = ''; f.sale = false;
-  const th = document.getElementById('dt-th-' + i); if(th){ th.src = ''; th.style.display = 'none'; }
-  _dtResumen();
+// Foto normal (con fondo): se ve dentro del recuadro. Si por error es un PNG sin fondo, se usa como recorte.
+function _dtFoto(i, input){
+  _dtLeer(input, r => {
+    const f = _dtFilas[i]; if(!f) return;
+    f.z = 100; f.px = 50;
+    if(r.sale){ f.recorte = r.url; f.rbox = r.box; f.sale = true; f.py = 0; }
+    else { f.foto = r.url; if(!f.recorte){ f.sale = false; f.py = 18; } }
+  });
 }
+// Recorte PNG sin fondo (la misma foto, recortada): se superpone y puede sobresalir del recuadro.
+function _dtRecorte(i, input){
+  _dtLeer(input, r => {
+    const f = _dtFilas[i]; if(!f) return;
+    if(!r.sale){ alert('Ese archivo no tiene fondo transparente. Para el recorte hace falta un PNG sin fondo (por ejemplo hecho con remove.bg).'); return; }
+    f.recorte = r.url; f.rbox = r.box; f.sale = true; f.z = 100; f.px = 50; f.py = 0;
+  });
+}
+function _dtSale(i, v){ const f = _dtFilas[i]; if(!f) return; f.sale = !!v; f.py = v ? 0 : 18; _dtRender(); }
+function _dtQuitarFoto(i){ const f = _dtFilas[i]; if(!f) return; f.foto = ''; if(!f.recorte){ f.sale = false; f.py = 18; } _dtRender(); }
+function _dtQuitarRecorte(i){ const f = _dtFilas[i]; if(!f) return; f.recorte = ''; f.rbox = null; f.sale = false; f.py = 18; _dtRender(); }
 function _dtReparto(n, pp){
   const imgs = Math.max(1, Math.ceil(n / pp)), base = Math.floor(n / imgs), extra = n % imgs, out = [];
   let k = 0;
@@ -21756,7 +21776,7 @@ function _dtResumen(){
   const el = document.getElementById('promo-dt-resumen'); if(!el) return;
   const n = _dtFilas.length, pp = parseInt((document.getElementById('promoDt-pp') || {}).value, 10) || 20;
   if(!n){ el.textContent = ''; return; }
-  const g = _dtReparto(n, pp), sf = _dtFilas.filter(f => !f.foto).length;
+  const g = _dtReparto(n, pp), sf = _dtFilas.filter(f => !f.foto && !f.recorte).length;
   el.textContent = n + ' entrenador' + (n !== 1 ? 'es' : '') + ' → ' + g.length + ' imagen' + (g.length !== 1 ? 'es' : '') +
     ' (' + g.map(x => x[1] - x[0]).join(' + ') + ' tarjetas)' + (sf ? ' · ' + sf + ' sin foto' : '');
 }
@@ -21769,6 +21789,11 @@ function _dtRender(){
   const sl = (i, k, lab, min, max, val) =>
     '<div class="form-group" style="margin-bottom:4px"><label style="font-size:10px">' + lab + '</label>' +
     '<input type="range" min="' + min + '" max="' + max + '" value="' + val + '" style="width:100%" oninput="_dtEnc(' + i + ',\'' + k + '\',this.value)"/></div>';
+  const th = (src, id, tit, cuadros) =>
+    '<div style="text-align:center"><div style="width:44px;height:54px;border-radius:6px;overflow:hidden;background:' + (cuadros ? 'repeating-conic-gradient(#555 0% 25%,#333 0% 50%) 50%/10px 10px' : '#222') + '">' +
+    (src ? '<img src="' + _dtEsc(src) + '" alt="" style="width:100%;height:100%;object-fit:cover;object-position:top"/>' : '') + '</div>' +
+    '<div style="font-size:9px;color:var(--gris);font-family:\'Rajdhani\',sans-serif;margin-top:1px">' + tit + '</div></div>';
+  const btn = 'class="btn-edit" style="margin:0"';
   c.innerHTML = _dtFilas.map((f, i) =>
     '<div style="border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:8px;margin-bottom:8px">' +
       '<div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap">' +
@@ -21776,17 +21801,28 @@ function _dtRender(){
         '<input type="text" list="promo-equipos-datalist" value="' + _dtEsc(f.club) + '" placeholder="Club" style="flex:1 1 150px;min-width:0" onchange="_dtClub(' + i + ',this.value)"/>' +
         '<input type="text" id="dt-nom-' + i + '" value="' + _dtEsc(f.nombre) + '" placeholder="Apellido del DT" style="flex:1 1 130px;min-width:0" oninput="_dtNombre(' + i + ',this.value)"/>' +
       '</div>' +
-      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-        '<img id="dt-th-' + i + '" src="' + _dtEsc(f.foto) + '" alt="" style="width:44px;height:54px;object-fit:cover;object-position:top;border-radius:6px;background:#222;' + (f.foto ? '' : 'display:none') + '"/>' +
-        '<label class="btn-edit" style="cursor:pointer;margin:0">📷 Foto<input type="file" accept="image/*" style="display:none" onchange="_dtFoto(' + i + ',this)"/></label>' +
-        '<button type="button" class="btn-edit" onclick="_dtQuitarFoto(' + i + ')">Sin foto</button>' +
-        '<label style="display:flex;align-items:center;gap:4px;font-family:\'Rajdhani\',sans-serif;font-size:11px;color:var(--gris);margin:0" title="Para fotos sin fondo (PNG con transparencia): la cabeza sobresale del recuadro"><input type="checkbox" style="width:auto" ' + (f.sale ? 'checked ' : '') + 'onchange="_dtSale(' + i + ',this.checked)"/> Salir del recuadro</label>' +
-        '<span style="font-family:\'Rajdhani\',sans-serif;font-size:11px;color:var(--gris)">Chapa</span>' +
-        '<input type="color" id="dt-col-' + i + '" value="' + (f.color || '#888888') + '" title="Color de la chapa (vacío = automático)" style="width:34px;height:28px;padding:0;border:none;background:none;cursor:pointer;opacity:' + (f.color ? 1 : .4) + '" oninput="_dtColor(' + i + ',this.value)"/>' +
-        '<button type="button" class="btn-edit" onclick="_dtColorAuto(' + i + ')">Auto</button>' +
-        '<button type="button" class="btn-edit" onclick="_dtMover(' + i + ',-1)">↑</button>' +
-        '<button type="button" class="btn-edit" onclick="_dtMover(' + i + ',1)">↓</button>' +
-        '<button type="button" class="btn-edit" onclick="_dtQuitar(' + i + ')">✕</button>' +
+      '<div style="display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap">' +
+        th(f.foto, 'f', 'Foto', false) + th(f.recorte, 'r', 'Recorte', true) +
+        '<div style="display:flex;flex-direction:column;gap:4px">' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
+            '<label ' + btn + ' style="cursor:pointer;margin:0">📷 Foto<input type="file" accept="image/*" style="display:none" onchange="_dtFoto(' + i + ',this)"/></label>' +
+            '<label ' + btn + ' style="cursor:pointer;margin:0" title="PNG de la misma foto, sin fondo">✂ Recorte PNG<input type="file" accept="image/png" style="display:none" onchange="_dtRecorte(' + i + ',this)"/></label>' +
+          '</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap">' +
+            (f.foto ? '<button type="button" ' + btn + ' onclick="_dtQuitarFoto(' + i + ')">Quitar foto</button>' : '') +
+            (f.recorte ? '<button type="button" ' + btn + ' onclick="_dtQuitarRecorte(' + i + ')">Quitar recorte</button>' : '') +
+          '</div>' +
+          (f.recorte ? '<label style="display:flex;align-items:center;gap:4px;font-family:\'Rajdhani\',sans-serif;font-size:11px;color:var(--gris);margin:0"><input type="checkbox" style="width:auto" ' + (f.sale ? 'checked ' : '') + 'onchange="_dtSale(' + i + ',this.checked)"/> Salir del recuadro</label>' : '') +
+        '</div>' +
+        '<div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-left:auto">' +
+          '<span style="font-family:\'Rajdhani\',sans-serif;font-size:11px;color:var(--gris)">Chapa</span>' +
+          '<input type="color" id="dt-col-' + i + '" value="' + (f.color || '#888888') + '" title="Color de la chapa (vacío = automático)" style="width:34px;height:28px;padding:0;border:none;background:none;cursor:pointer;opacity:' + (f.color ? 1 : .4) + '" oninput="_dtColor(' + i + ',this.value)"/>' +
+          '<button type="button" ' + btn + ' onclick="_dtColorAuto(' + i + ')">Auto</button>' +
+          '<button type="button" ' + btn + ' onclick="_dtMover(' + i + ',-1)">↑</button>' +
+          '<button type="button" ' + btn + ' onclick="_dtMover(' + i + ',1)">↓</button>' +
+          '<button type="button" ' + btn + ' title="Genera el afiche de este entrenador" onclick="_dtIndividual(' + i + ')">🖼 Individual</button>' +
+          '<button type="button" ' + btn + ' onclick="_dtQuitar(' + i + ')">✕</button>' +
+        '</div>' +
       '</div>' +
       '<details style="margin-top:6px"><summary style="cursor:pointer;font-family:\'Rajdhani\',sans-serif;font-size:11px;letter-spacing:1px;color:var(--gris)">ENCUADRE DE LA FOTO</summary>' +
         sl(i, 'z', 'Zoom', 100, 300, f.z) + sl(i, 'px', 'Posición horizontal', 0, 100, f.px) + sl(i, 'py', 'Posición vertical', 0, 100, f.py) +
@@ -21797,9 +21833,9 @@ function _dtRender(){
 }
 function promoGenerarEntrenadores(){
   const val = id => ((document.getElementById(id) || {}).value || '').trim();
-  const filas = _dtFilas.filter(f => f.club || f.nombre || f.foto);
+  const filas = _dtFilas.filter(f => f.club || f.nombre || f.foto || f.recorte);
   if(!filas.length){ alert('Cargá al menos un entrenador.'); return; }
-  const sf = filas.filter(f => !f.foto).length;
+  const sf = filas.filter(f => !f.foto && !f.recorte).length;
   if(sf && !confirm(sf + ' tarjeta' + (sf !== 1 ? 's' : '') + ' sin foto (se verá una silueta). ¿Generar igual?')) return;
   const p = {
     titulo: val('promoDt-titulo'), sub: val('promoDt-sub'),
@@ -21838,6 +21874,7 @@ async function generarImagenEntrenadores(p){
   const azul = p.fondo !== 'negro';
   const [bgImg, logoImg] = await Promise.all([cargarImagenAsync(p.foto), cvImgAsync(id.logo)]);
   const fotos = await Promise.all(p.filas.map(f => cargarImagenAsync(f.foto)));
+  const recortes = await Promise.all(p.filas.map(f => cargarImagenAsync(f.recorte)));
   // Color de la chapa: el elegido a mano o, si no, el color principal del escudo
   const colores = {};
   if(p.chapa !== 'negra'){
@@ -21961,7 +21998,7 @@ async function generarImagenEntrenadores(p){
     const cols = COLS[Math.min(n, 20)] || 5, rows = Math.ceil(n / cols);
     const GW = W - 2 * 100, gy = 20, gxMin = 22;
     const salida = p.salida || 0.14;
-    const haySale = p.filas.slice(a, b).some((f, k) => f.sale && fotos[a + k]);
+    const haySale = p.filas.slice(a, b).some((f, k) => f.sale && recortes[a + k]);
     const over = w => haySale ? Math.round(w * salida) : 0;     // cuánto sobresale la cabeza por arriba
     const dims = w => {
       const bs = clamp(w * 0.34, 40, 66), nameS = clamp(w * 0.115, 15, 26), clubS = Math.round(nameS * 0.7);
@@ -21984,9 +22021,9 @@ async function generarImagenEntrenadores(p){
       const xr = (W - rowW) / 2;
       const y = y0 + r * (ph + labelH + pasoY);
       for(let c = 0; c < enFila; c++){
-        const idx = a + r * cols + c, f = p.filas[idx], img = fotos[idx];
+        const idx = a + r * cols + c, f = p.filas[idx], img = fotos[idx], imgC = recortes[idx];
         const x = xr + c * (cw + gx), rad = Math.round(cw * 0.15);
-        const sale = !!(f.sale && img);
+        const sale = !!(f.sale && imgC);
         // sombra suave bajo el vidrio
         ctx.save();
         ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 8;
@@ -22001,7 +22038,7 @@ async function generarImagenEntrenadores(p){
         const hl = ctx.createLinearGradient(0, y, 0, y + ph * 0.18);
         hl.addColorStop(0, 'rgba(255,255,255,0.16)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = hl; ctx.fillRect(x, y, cw, ph * 0.18);
-        if(!img){
+        if(!img && !imgC){
           ctx.fillStyle = 'rgba(255,255,255,0.16)';
           ctx.beginPath(); ctx.arc(x + cw / 2, y + ph * 0.38, cw * 0.19, 0, Math.PI * 2); ctx.fill();
           ctx.beginPath(); ctx.ellipse(x + cw / 2, y + ph * 0.98, cw * 0.36, ph * 0.40, 0, Math.PI, 0); ctx.fill();
@@ -22009,22 +22046,44 @@ async function generarImagenEntrenadores(p){
         ctx.restore();
         cvRoundRect(ctx, x, y, cw, ph, rad);
         ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 1.6; ctx.stroke();
-        // foto: dentro del recuadro, o (recortes sin fondo) sobresaliendo por arriba, tapando el borde
-        if(img){
-          const ry = sale ? y - ov : y, rh = sale ? ph + ov : ph;
-          ctx.save();
-          if(sale){
+        // foto normal dentro del recuadro + recorte PNG encima (que puede sobresalir por arriba, tapando el borde)
+        {
+          const zz = (f.z || 100) / 100, pxv = f.px == null ? 50 : f.px, pyv = f.py == null ? (imgC ? 0 : 18) : f.py;
+          const natW = i2 => i2.naturalWidth || i2.width || 1, natH = i2 => i2.naturalHeight || i2.height || 1;
+          const clipCard = () => { cvRoundRect(ctx, x, y, cw, ph, rad); ctx.clip(); };
+          const clipSale = () => {
             ctx.beginPath(); ctx.moveTo(x, y - ov); ctx.lineTo(x + cw, y - ov); ctx.lineTo(x + cw, y + ph - rad);
             ctx.arcTo(x + cw, y + ph, x + cw - rad, y + ph, rad); ctx.lineTo(x + rad, y + ph);
             ctx.arcTo(x, y + ph, x, y + ph - rad, rad); ctx.closePath(); ctx.clip();
-          } else { cvRoundRect(ctx, x, y, cw, ph, rad); ctx.clip(); }
-          const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
-          const sc = Math.max(cw / iw, rh / ih) * ((f.z || 100) / 100);
-          const dw = iw * sc, dh = ih * sc;
-          const dx = x - (dw - cw) * ((f.px == null ? 50 : f.px) / 100);
-          const dy = ry - (dh - rh) * ((f.py == null ? 18 : f.py) / 100);
-          ctx.drawImage(img, dx, dy, dw, dh);
-          ctx.restore();
+          };
+          if(imgC){
+            const iw = natW(imgC), ih = natH(imgC), par = !!img;
+            // el encuadre se calcula sobre la caja donde está la persona (así la cabeza queda arriba aunque la foto tenga aire),
+            // y la imagen completa se coloca con ese mismo desplazamiento: foto normal y recorte siempre coinciden
+            const rb = f.rbox || [0, 0, 1, 1];
+            const bx = rb[0] * iw, by = rb[1] * ih, bw = (rb[2] - rb[0]) * iw, bh = (rb[3] - rb[1]) * ih;
+            const ry = sale ? y - ov : y, rh = sale ? ph + ov : ph;
+            const sc = Math.max(cw / bw, rh / bh) * zz;
+            const bdx = x - (bw * sc - cw) * (pxv / 100), bdy = ry - (bh * sc - rh) * (pyv / 100);
+            const fx = bdx - bx * sc, fy = bdy - by * sc, fw = iw * sc, fh = ih * sc;
+            if(par){
+              ctx.save(); clipCard();
+              const ar = fw / fh, ia = natW(img) / natH(img);
+              let s2x = 0, s2y = 0, s2w = natW(img), s2h = natH(img);
+              if(ia > ar){ s2w = s2h * ar; s2x = (natW(img) - s2w) / 2; } else { s2h = s2w / ar; s2y = (natH(img) - s2h) / 2; }
+              ctx.drawImage(img, s2x, s2y, s2w, s2h, fx, fy, fw, fh);
+              ctx.restore();
+            }
+            ctx.save(); if(sale) clipSale(); else clipCard();
+            ctx.drawImage(imgC, fx, fy, fw, fh);
+            ctx.restore();
+          } else if(img){
+            const iw = natW(img), ih = natH(img);
+            ctx.save(); clipCard();
+            const sc = Math.max(cw / iw, ph / ih) * zz, dw = iw * sc, dh = ih * sc;
+            ctx.drawImage(img, x - (dw - cw) * (pxv / 100), y - (dh - ph) * (pyv / 100), dw, dh);
+            ctx.restore();
+          }
         }
         // sombra al pie de la tarjeta (sobre la foto)
         ctx.save();
@@ -22098,6 +22157,232 @@ async function generarImagenEntrenadores(p){
     out.push(cv);
   }
   return out;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   ENTRENADOR INDIVIDUAL — afiche de un solo DT (feed 4:5 o historia 9:16)
+   ═══════════════════════════════════════════════════════════════ */
+function _dtIndividual(i){
+  const f = _dtFilas[i]; if(!f) return;
+  if(!f.club && !f.nombre){ alert('Completá el club o el apellido del entrenador.'); return; }
+  const val = id => ((document.getElementById(id) || {}).value || '').trim();
+  const p = {
+    fila: JSON.parse(JSON.stringify(f)), sub: val('promoDt-sub'),
+    formato: val('promoDt-indFormato') || 'feed', fondo: val('promoDt-indFondo') || 'club',
+    chapa: val('promoDt-chapa') || 'club', foto: _promoFoto || ''
+  };
+  abrirShare(() => generarImagenEntrenadorIndividual(p));
+}
+function _dtRgb(col){
+  let m;
+  if((m = /^#([0-9a-f]{6})$/i.exec(col || ''))) return [parseInt(m[1].slice(0,2),16), parseInt(m[1].slice(2,4),16), parseInt(m[1].slice(4,6),16)];
+  if((m = /rgb\((\d+),\s*(\d+),\s*(\d+)/i.exec(col || ''))) return [+m[1], +m[2], +m[3]];
+  return [29, 79, 191];
+}
+// mezcla un color con otro (k = 0 → el color; k = 1 → el otro)
+function _dtMezcla(rgb, k, otro){ return rgb.map((v, n) => Math.round(v * (1 - k) + otro[n] * k)); }
+function _dtTileGrano(){
+  const tile = document.createElement('canvas'); tile.width = tile.height = 256;
+  const tc = tile.getContext('2d'), im = tc.createImageData(256, 256);
+  for(let k = 0; k < im.data.length; k += 4){ const v = Math.random() * 255 | 0; im.data[k] = im.data[k+1] = im.data[k+2] = v; im.data[k+3] = 255; }
+  tc.putImageData(im, 0, 0); return tile;
+}
+// texto centrado con separación fija entre letras
+function _dtEspaciado(ctx, txt, cx, y, sp){
+  const chars = [...txt], ws = chars.map(ch => ctx.measureText(ch).width);
+  const total = ws.reduce((a, b) => a + b, 0) + sp * Math.max(0, chars.length - 1);
+  const prev = ctx.textAlign; ctx.textAlign = 'left';
+  let x = cx - total / 2;
+  chars.forEach((ch, k) => { ctx.fillText(ch, x, y); x += ws[k] + sp; });
+  ctx.textAlign = prev; return total;
+}
+
+async function generarImagenEntrenadorIndividual(p){
+  try{ await Promise.all([document.fonts.load('800 24px "Montserrat"'), document.fonts.load('700 24px "Montserrat"')]); }catch(e){}
+  await document.fonts.ready;
+  const f = p.fila, id = getIdentidad();
+  const W = 1080, H = p.formato === 'historia' ? 1920 : 1350, CX = W / 2;
+  const FB = '"Bebas Neue", Arial, sans-serif';
+  const FN = '"Montserrat", "DM Sans", Arial, sans-serif';
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const [img, imgC, bgImg, logoImg] = await Promise.all([cargarImagenAsync(f.foto), cargarImagenAsync(f.recorte), cargarImagenAsync(p.foto), cvImgAsync(id.logo)]);
+  const auto = f.color || (f.club ? await _alboColorEscudo(f.club) : '') || '#1d4fbf';
+  const rgb = p.fondo === 'azul' ? [12, 58, 149] : _dtRgb(auto);
+  const chapaCol = p.chapa === 'negra' ? '#0e0e12' : auto;
+  const rgbS = c => `rgb(${c[0]},${c[1]},${c[2]})`, rgbA = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d');
+  const blob = (x, y, r, c0, c1) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c0); gr.addColorStop(1, c1); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); };
+
+  // ── Fondo teñido con el color del club ──
+  const d1 = _dtMezcla(rgb, 0.70, [0, 0, 0]), d2 = _dtMezcla(rgb, 0.32, [0, 0, 0]), d3 = _dtMezcla(rgb, 0.85, [0, 0, 0]);
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, rgbS(d1)); bg.addColorStop(0.32, rgbS(d2)); bg.addColorStop(0.72, rgbS(_dtMezcla(rgb, 0.55, [0, 0, 0]))); bg.addColorStop(1, rgbS(d3));
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  if(bgImg){
+    const iw = bgImg.naturalWidth || bgImg.width || 1, ih = bgImg.naturalHeight || bgImg.height || 1;
+    const sc = Math.max(W / iw, H / ih) * ('filter' in ctx ? 1.08 : 1);
+    if('filter' in ctx) ctx.filter = 'blur(16px)';
+    ctx.drawImage(bgImg, (W - iw * sc) / 2, (H - ih * sc) / 2, iw * sc, ih * sc);
+    ctx.filter = 'none';
+    ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = rgbS(_dtMezcla(rgb, 0.1, [255, 255, 255])); ctx.fillRect(0, 0, W, H); ctx.restore();
+    ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(0, 0, W, H);
+  } else {
+    blob(150, H * 0.52, 560, rgbA(rgb, 0.50), rgbA(rgb, 0));
+    blob(930, H * 0.30, 480, rgbA(_dtMezcla(rgb, 0.3, [0, 0, 0]), 0.55), rgbA(rgb, 0));
+    blob(540, H * 0.78, 640, rgbA(d3, 0.55), rgbA(d3, 0));
+  }
+  const vg = ctx.createRadialGradient(CX, H * 0.48, H * 0.30, CX, H * 0.48, H * 0.82);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  const tile = _dtTileGrano();
+  _dtGrano(ctx, tile, W, H, 0.12);
+
+  // ── Encabezado: temporada y logo de la liga ──
+  const anio = new Date().getFullYear();
+  const sub = (p.sub || ('TEMPORADA ' + anio)).toUpperCase();
+  ctx.font = `700 28px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.textBaseline = 'alphabetic';
+  { const w0 = [...sub].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
+    _dtEspaciado(ctx, sub, CX, 96, clamp((560 - w0) / Math.max(1, [...sub].length - 1), 3, 40)); }
+  if(logoImg){
+    const ls = 78, lx = W - 34 - ls, ly = 34;
+    ctx.save(); ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2, 0, Math.PI * 2); ctx.clip();
+    cvDrawEscudoImg(ctx, logoImg, lx, ly, ls); ctx.restore();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = C.DORADO;
+    ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2 + 1, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // ── Tarjeta de vidrio con la foto y el recorte ──
+  const cw = 720, ph = Math.round(H * 0.46), yC = Math.round(H * 0.215), x = (W - cw) / 2, rad = 72;
+  const sale = !!(f.sale && imgC), ov = sale ? Math.round(H * 0.085) : 0;
+  ctx.save();
+  ctx.shadowColor = 'rgba(0,0,0,.40)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 14;
+  cvRoundRect(ctx, x, yC, cw, ph, rad); ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fill();
+  ctx.restore();
+  ctx.save();
+  cvRoundRect(ctx, x, yC, cw, ph, rad); ctx.clip();
+  const gf = ctx.createLinearGradient(0, yC, 0, yC + ph);
+  gf.addColorStop(0, 'rgba(255,255,255,0.34)'); gf.addColorStop(0.55, 'rgba(255,255,255,0.14)'); gf.addColorStop(1, 'rgba(255,255,255,0.05)');
+  ctx.fillStyle = gf; ctx.fillRect(x, yC, cw, ph);
+  const hl = ctx.createLinearGradient(0, yC, 0, yC + ph * 0.18);
+  hl.addColorStop(0, 'rgba(255,255,255,0.16)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = hl; ctx.fillRect(x, yC, cw, ph * 0.18);
+  if(!img && !imgC){
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath(); ctx.arc(x + cw / 2, yC + ph * 0.38, cw * 0.19, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(x + cw / 2, yC + ph * 0.98, cw * 0.36, ph * 0.40, 0, Math.PI, 0); ctx.fill();
+  }
+  ctx.restore();
+  cvRoundRect(ctx, x, yC, cw, ph, rad);
+  ctx.strokeStyle = 'rgba(255,255,255,0.30)'; ctx.lineWidth = 2; ctx.stroke();
+  {
+    const zz = (f.z || 100) / 100, pxv = f.px == null ? 50 : f.px, pyv = f.py == null ? (imgC ? 0 : 18) : f.py;
+    const natW = i2 => i2.naturalWidth || i2.width || 1, natH = i2 => i2.naturalHeight || i2.height || 1;
+    const clipCard = () => { cvRoundRect(ctx, x, yC, cw, ph, rad); ctx.clip(); };
+    const clipSale = () => {
+      ctx.beginPath(); ctx.moveTo(x, yC - ov); ctx.lineTo(x + cw, yC - ov); ctx.lineTo(x + cw, yC + ph - rad);
+      ctx.arcTo(x + cw, yC + ph, x + cw - rad, yC + ph, rad); ctx.lineTo(x + rad, yC + ph);
+      ctx.arcTo(x, yC + ph, x, yC + ph - rad, rad); ctx.closePath(); ctx.clip();
+    };
+    if(imgC){
+      const iw = natW(imgC), ih = natH(imgC);
+      const rb = f.rbox || [0, 0, 1, 1];
+      const bx = rb[0] * iw, by = rb[1] * ih, bw = (rb[2] - rb[0]) * iw, bh = (rb[3] - rb[1]) * ih;
+      const ry = sale ? yC - ov : yC, rh = sale ? ph + ov : ph;
+      const sc = Math.max(cw / bw, rh / bh) * zz;
+      const bdx = x - (bw * sc - cw) * (pxv / 100), bdy = ry - (bh * sc - rh) * (pyv / 100);
+      const fx = bdx - bx * sc, fy = bdy - by * sc, fw = iw * sc, fh = ih * sc;
+      if(img){
+        ctx.save(); clipCard();
+        const ar = fw / fh, ia = natW(img) / natH(img);
+        let s2x = 0, s2y = 0, s2w = natW(img), s2h = natH(img);
+        if(ia > ar){ s2w = s2h * ar; s2x = (natW(img) - s2w) / 2; } else { s2h = s2w / ar; s2y = (natH(img) - s2h) / 2; }
+        ctx.drawImage(img, s2x, s2y, s2w, s2h, fx, fy, fw, fh);
+        ctx.restore();
+      }
+      ctx.save(); if(sale) clipSale(); else clipCard();
+      ctx.drawImage(imgC, fx, fy, fw, fh);
+      ctx.restore();
+    } else if(img){
+      const iw = natW(img), ih = natH(img);
+      ctx.save(); clipCard();
+      const sc = Math.max(cw / iw, ph / ih) * zz, dw = iw * sc, dh = ih * sc;
+      ctx.drawImage(img, x - (dw - cw) * (pxv / 100), yC - (dh - ph) * (pyv / 100), dw, dh);
+      ctx.restore();
+    }
+  }
+  ctx.save();
+  cvRoundRect(ctx, x, yC, cw, ph, rad); ctx.clip();
+  const gs = ctx.createLinearGradient(0, yC + ph * 0.62, 0, yC + ph);
+  gs.addColorStop(0, 'rgba(0,0,0,0)'); gs.addColorStop(1, 'rgba(0,0,0,0.40)');
+  ctx.fillStyle = gs; ctx.fillRect(x, yC, cw, ph);
+  ctx.restore();
+
+  // ── Chapa hexagonal con el escudo ──
+  const bs = 190, bcx = CX, bcy = yC + ph - bs * 0.37;
+  if(f.club){
+    const club = p.chapa !== 'negra', R = bs / 2 - 4;
+    const hexPath = r => { ctx.beginPath(); for(let k = 0; k < 6; k++){ const ang = -Math.PI / 2 + k * Math.PI / 3; const px = bcx + Math.cos(ang) * r, py = bcy + Math.sin(ang) * r; if(k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); } ctx.closePath(); };
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 16; ctx.shadowOffsetY = 5;
+    hexPath(R); ctx.fillStyle = chapaCol; ctx.fill();
+    ctx.lineJoin = 'round'; ctx.lineWidth = 10; ctx.strokeStyle = chapaCol; ctx.stroke();
+    ctx.restore();
+    hexPath(R + 3); ctx.lineJoin = 'round'; ctx.lineWidth = club ? 4 : 5; ctx.strokeStyle = club ? 'rgba(255,255,255,0.88)' : C.DORADO; ctx.stroke();
+    const cs = bs * 0.70;
+    ctx.save();
+    if(club){ ctx.shadowColor = _dtLum(chapaCol) > 0.62 ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.65)'; ctx.shadowBlur = 8; }
+    await cvDrawEscudoCompleto(ctx, f.club, bcx - cs / 2, bcy - cs / 2, cs);
+    ctx.restore();
+  }
+
+  // ── Nombre, apellido gigante, club ──
+  const apellido = String(f.nombre || '').trim().toUpperCase() || String(f.club || '').toUpperCase();
+  let nombrePila = '';
+  { const full = f.club ? _dtDeClub(f.club) : ''; const fn = normalizar(full), ap = normalizar(f.nombre || '');
+    if(full && ap && fn.endsWith(ap) && fn.length > ap.length) nombrePila = full.slice(0, full.length - String(f.nombre).trim().length).trim().toUpperCase(); }
+  let y = yC + ph + bs * 0.13 + 40;
+  if(nombrePila){
+    ctx.font = `700 30px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.textBaseline = 'alphabetic';
+    const w0 = [...nombrePila].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
+    _dtEspaciado(ctx, nombrePila, CX, y + 24, clamp((620 - w0) / Math.max(1, [...nombrePila].length - 1), 3, 18));
+    y += 46;
+  }
+  {
+    const maxTW = W - 160;
+    const tmp0 = document.createElement('canvas').getContext('2d');
+    tmp0.font = `400 100px ${FB}`;
+    const ts = Math.min(Math.round(H * 0.14), 100 * maxTW / Math.max(1, tmp0.measureText(apellido).width));
+    const capH = ts * 0.70, sy = 1.18, tBase = y + capH * sy;
+    const K = 2, padX = 30, th = Math.ceil(ts * 1.25);
+    const tw = (() => { tmp0.font = `400 ${ts}px ${FB}`; return tmp0.measureText(apellido).width; })();
+    const tc = document.createElement('canvas'); tc.width = Math.ceil((tw + padX * 2) * K); tc.height = th * K;
+    const tx = tc.getContext('2d');
+    tx.scale(K, K); tx.font = `400 ${ts}px ${FB}`; tx.textAlign = 'center'; tx.textBaseline = 'alphabetic';
+    tx.fillStyle = '#ffffff'; tx.lineJoin = 'round'; tx.lineWidth = 1.6; tx.strokeStyle = '#ffffff';
+    const base = ts * 0.95;
+    tx.fillText(apellido, tc.width / K / 2, base); tx.strokeText(apellido, tc.width / K / 2, base);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5;
+    ctx.drawImage(tc, CX - tc.width / K / 2, tBase - base * sy, tc.width / K, th * sy);
+    ctx.restore();
+    // club y rol
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    if(f.club){
+      ctx.font = `800 34px ${FN}`; ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
+      cvFillTextTrunc(ctx, String(f.club).toUpperCase(), CX, tBase + 64, W - 160);
+      ctx.shadowBlur = 0;
+    }
+    ctx.font = `600 22px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    const rol = 'DIRECTOR TÉCNICO', wr = [...rol].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
+    _dtEspaciado(ctx, rol, CX, tBase + (f.club ? 106 : 64), clamp((420 - wr) / (rol.length - 1), 3, 14));
+  }
+  _dtGrano(ctx, tile, W, H, 0.05);
+  ctx.textAlign = 'left';
+  const slug = normalizar(f.nombre || f.club || 'dt').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'dt';
+  cv._nombreArchivo = 'entrenador-' + slug + (p.formato === 'historia' ? '-historia' : '');
+  return [cv];
 }
 
 async function generarImagenPromoRacha(p){
