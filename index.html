@@ -21720,7 +21720,7 @@ function _dtProcesarImg(img, maxW){
   const iw = img.naturalWidth || img.width || 1, ih = img.naturalHeight || img.height || 1;
   const sc = Math.min(1, maxW / iw), w = Math.max(1, Math.round(iw * sc)), h = Math.max(1, Math.round(ih * sc));
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, w, h);
+  const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'; cx.drawImage(img, 0, 0, w, h);
   let sale = false, url = '', box = null;
   try{
     const d = cx.getImageData(0, 0, w, h).data;
@@ -21736,13 +21736,13 @@ function _dtProcesarImg(img, maxW){
       url = cv.toDataURL('image/png');
     }
   }catch(e){ sale = false; url = ''; box = null; }
-  if(!url) url = cv.toDataURL('image/jpeg', 0.88);
+  if(!url) url = cv.toDataURL('image/jpeg', 0.92);
   return { url, sale, box };
 }
 function _dtLeer(input, cb){
   const file = input.files && input.files[0]; if(!file) return;
   const u = URL.createObjectURL(file), im = new Image();
-  im.onload = () => { try{ cb(_dtProcesarImg(im, 700)); }finally{ URL.revokeObjectURL(u); } _dtRender(); };
+  im.onload = () => { try{ cb(_dtProcesarImg(im, 1100)); }finally{ URL.revokeObjectURL(u); } _dtRender(); };
   im.onerror = () => { URL.revokeObjectURL(u); alert('No se pudo leer esa imagen.'); };
   im.src = u;
 }
@@ -22214,6 +22214,11 @@ async function generarImagenEntrenadorIndividual(p){
   const ctx = cv.getContext('2d');
   const blob = (x, y, r, c0, c1) => { const gr = ctx.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, c0); gr.addColorStop(1, c1); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H); };
 
+  // ── Geometría: tarjeta más alta, subida para dar más lugar al entrenador ──
+  const cw = 720, ph = Math.round(H * 0.485), yC = Math.round(H * 0.19), x = (W - cw) / 2, rad = 72;
+  const sale = !!(f.sale && imgC), ov = sale ? Math.round(H * 0.085) : 0;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+
   // ── Fondo teñido con el color del club ──
   const d1 = _dtMezcla(rgb, 0.70, [0, 0, 0]), d2 = _dtMezcla(rgb, 0.32, [0, 0, 0]), d3 = _dtMezcla(rgb, 0.85, [0, 0, 0]);
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -22235,6 +22240,24 @@ async function generarImagenEntrenadorIndividual(p){
   const vg = ctx.createRadialGradient(CX, H * 0.48, H * 0.30, CX, H * 0.48, H * 0.82);
   vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
   ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  // resplandor del color del club detrás de la cabeza
+  blob(CX, yC + ph * 0.22, 560, rgbA(_dtMezcla(rgb, 0.40, [255, 255, 255]), 0.50), rgbA(rgb, 0));
+  // escudo gigante y muy tenue de marca de agua
+  if(f.club && (escudos[f.club] || escudos[normalizar(f.club)])){
+    const wm = document.createElement('canvas'); wm.width = wm.height = 900;
+    const wx = wm.getContext('2d');
+    await cvDrawEscudoCompleto(wx, f.club, 0, 0, 900);
+    // si el escudo tiene fondo opaco (esquinas llenas) se omite la marca de agua: se vería un cuadrado
+    let opaco = false;
+    try{ opaco = [[0, 0], [899, 0], [0, 899], [899, 899]].some(([px, py]) => wx.getImageData(px, py, 1, 1).data[3] > 40); }catch(e){ opaco = true; }
+    if(!opaco){
+      const ws = Math.round(W * 1.0);
+      ctx.save(); ctx.globalAlpha = 0.085;
+      if('filter' in ctx) ctx.filter = 'blur(3px)';
+      ctx.drawImage(wm, CX - ws / 2, yC + ph * 0.52 - ws / 2, ws, ws);
+      ctx.restore();
+    }
+  }
   const tile = _dtTileGrano();
   _dtGrano(ctx, tile, W, H, 0.12);
 
@@ -22243,7 +22266,7 @@ async function generarImagenEntrenadorIndividual(p){
   const sub = (p.sub || ('TEMPORADA ' + anio)).toUpperCase();
   ctx.font = `700 28px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.88)'; ctx.textBaseline = 'alphabetic';
   { const w0 = [...sub].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
-    _dtEspaciado(ctx, sub, CX, 96, clamp((560 - w0) / Math.max(1, [...sub].length - 1), 3, 40)); }
+    _dtEspaciado(ctx, sub, CX, 90, clamp((560 - w0) / Math.max(1, [...sub].length - 1), 3, 40)); }
   if(logoImg){
     const ls = 78, lx = W - 34 - ls, ly = 34;
     ctx.save(); ctx.beginPath(); ctx.arc(lx + ls / 2, ly + ls / 2, ls / 2, 0, Math.PI * 2); ctx.clip();
@@ -22253,8 +22276,6 @@ async function generarImagenEntrenadorIndividual(p){
   }
 
   // ── Tarjeta de vidrio con la foto y el recorte ──
-  const cw = 720, ph = Math.round(H * 0.46), yC = Math.round(H * 0.215), x = (W - cw) / 2, rad = 72;
-  const sale = !!(f.sale && imgC), ov = sale ? Math.round(H * 0.085) : 0;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,.40)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 14;
   cvRoundRect(ctx, x, yC, cw, ph, rad); ctx.fillStyle = 'rgba(0,0,0,0.20)'; ctx.fill();
@@ -22301,6 +22322,7 @@ async function generarImagenEntrenadorIndividual(p){
         ctx.restore();
       }
       ctx.save(); if(sale) clipSale(); else clipCard();
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 26; ctx.shadowOffsetY = 10;
       ctx.drawImage(imgC, fx, fy, fw, fh);
       ctx.restore();
     } else if(img){
@@ -22341,7 +22363,7 @@ async function generarImagenEntrenadorIndividual(p){
   let nombrePila = '';
   { const full = f.club ? _dtDeClub(f.club) : ''; const fn = normalizar(full), ap = normalizar(f.nombre || '');
     if(full && ap && fn.endsWith(ap) && fn.length > ap.length) nombrePila = full.slice(0, full.length - String(f.nombre).trim().length).trim().toUpperCase(); }
-  let y = yC + ph + bs * 0.13 + 40;
+  let y = yC + ph + bs * 0.13 + 34;
   if(nombrePila){
     ctx.font = `700 30px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.textBaseline = 'alphabetic';
     const w0 = [...nombrePila].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
@@ -22366,17 +22388,19 @@ async function generarImagenEntrenadorIndividual(p){
     ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 5;
     ctx.drawImage(tc, CX - tc.width / K / 2, tBase - base * sy, tc.width / K, th * sy);
     ctx.restore();
-    // club y rol
+    // línea dorada, club y rol
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = C.DORADO; ctx.fillRect(CX - 55, tBase + 26, 110, 3);
+    let yy = tBase + 78;
     if(f.club){
       ctx.font = `800 34px ${FN}`; ctx.fillStyle = '#ffffff';
       ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 8;
-      cvFillTextTrunc(ctx, String(f.club).toUpperCase(), CX, tBase + 64, W - 160);
-      ctx.shadowBlur = 0;
+      cvFillTextTrunc(ctx, String(f.club).toUpperCase(), CX, yy, W - 160);
+      ctx.shadowBlur = 0; yy += 42;
     }
-    ctx.font = `600 22px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.62)';
+    ctx.font = `700 23px ${FN}`; ctx.fillStyle = 'rgba(255,255,255,0.86)';
     const rol = 'DIRECTOR TÉCNICO', wr = [...rol].reduce((a, ch) => a + ctx.measureText(ch).width, 0);
-    _dtEspaciado(ctx, rol, CX, tBase + (f.club ? 106 : 64), clamp((420 - wr) / (rol.length - 1), 3, 14));
+    _dtEspaciado(ctx, rol, CX, yy, clamp((430 - wr) / (rol.length - 1), 3, 14));
   }
   _dtGrano(ctx, tile, W, H, 0.05);
   ctx.textAlign = 'left';
