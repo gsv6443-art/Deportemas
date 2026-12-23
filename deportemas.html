@@ -25740,9 +25740,11 @@ function _qcAjustarFlex(ctx, txt, maxW, base, sMax, sMin, sIdeal){
   for(const e of [0, 70, 140, 210]){ r = _qcAjustar(ctx, txt, maxW, base + e, sMax, sMin); extra = e; if(r.size >= sIdeal) break; }
   return { L: r, extra };
 }
-async function generarImagenEntrevista(n, id, liga){
+async function generarImagenEntrevista(n, id, liga, formato){
   await _qcFuentes();
-  const W = 1080, H = 1440;
+  const reel = formato === 'reel';              // reel / historia 9:16 (1080×1920); si no, tarjeta 3:4 (1080×1440)
+  const W = 1080, H = reel ? 1920 : 1440;
+  const SB = 380;                               // abajo del reel la interfaz de Instagram tapa ~20 %: el texto queda por encima
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'); ctx.textBaseline = 'alphabetic';
   const img = n.img ? await cargarImagenAsync(n.img) : null;
@@ -25771,14 +25773,14 @@ async function generarImagenEntrevista(n, id, liga){
       ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = 0.38; ctx.fillStyle = col; ctx.fillRect(0, 0, W, H);
       ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
     } else { ctx.fillStyle = col; ctx.fillRect(0, 0, W, H); }
-    const L = _qcAjustar(ctx, frase, 560, 430, 31, 22);
-    const yc = 700, y0 = yc - L.h / 2 - 8;
+    const L = _qcAjustar(ctx, frase, 560, reel ? 640 : 430, reel ? 36 : 31, 22);
+    const yc = reel ? 920 : 700, y0 = yc - L.h / 2 - 8;
     _qcTexto(ctx, L, 337, y0, 'left', '#ffffff');
     const cyI = yc + 12;
     ctx.fillStyle = '#ffffff'; ctx.fillRect(238, cyI - 155, 2, 87); ctx.fillRect(238, cyI + 68, 2, 87);
     _qcIcono(ctx, 239, cyI, 42, tipoIcono);
     _qcAutor(ctx, nombre, fuente, 884, y0 + L.h + 95, 'right', 26);
-    if(hayMedia) _qcPlay(ctx, 540, 1368, 18);
+    if(hayMedia) _qcPlay(ctx, 540, reel ? H - SB - 40 : 1368, 18);
 
   } else if(tipo === 'izq'){
     if(img){
@@ -25787,37 +25789,43 @@ async function generarImagenEntrevista(n, id, liga){
       _qcCover(ctx, img, 0, 0, W, H, fx, 0.2, 1);
       _qcPanel(ctx, img, 0, 0, 460, H, fx, 0.2, 0.74, W, H);
     } else { ctx.fillStyle = '#121821'; ctx.fillRect(0, 0, 460, H); }
-    const L = _qcAjustar(ctx, frase, 350, 600, 31, 21);
-    const total = 84 + 62 + L.h + 72 + 56, top = Math.max(150, (H - total) / 2 - 10);
+    const L = _qcAjustar(ctx, frase, 350, reel ? 860 : 600, reel ? 34 : 31, 21);
+    const total = 84 + 62 + L.h + 72 + 56, top = Math.max(150, (H - total) / 2 - (reel ? 60 : 10));
     _qcIcono(ctx, 230, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, 230, top + 84 + 62, 'center', '#ffffff');
     _qcAutor(ctx, nombre, fuente, 230, top + 84 + 62 + L.h + 72, 'center', 26);
-    if(hayMedia) _qcPlay(ctx, 230, H - 70, 18);
+    if(hayMedia) _qcPlay(ctx, 230, reel ? H - SB - 40 : H - 70, 18);
 
   } else if(tipo === 'inf'){
-    const fx = _qcAjustarFlex(ctx, frase, 880, 215, 34, 21, 25), L = fx.L, py = 910 - fx.extra;
+    const fx = _qcAjustarFlex(ctx, frase, 880, reel ? 320 : 215, reel ? 38 : 34, 21, 25), L = fx.L;
+    const total = 84 + 42 + L.h + 38 + 56 + (hayMedia ? 52 : 0);
+    // en el reel el panel sube lo necesario para que todo el texto quede por encima de la zona que tapa Instagram
+    const py = reel ? Math.round(H - SB - total - 70) : 910 - fx.extra;
     if(img){ _qcCover(ctx, img, 0, 0, W, H, 0.5, 0.25, 1); _qcPanel(ctx, img, 0, py, W, H - py, 0.5, 0.25, 0.72, W, H); }
     else { ctx.fillStyle = '#121821'; ctx.fillRect(0, py, W, H - py); }
-    const total = 84 + 42 + L.h + 38 + 56 + (hayMedia ? 52 : 0), top = py + Math.max(24, (H - py - total) / 2);
+    const top = reel ? py + 70 : py + Math.max(24, (H - py - total) / 2);
     _qcIcono(ctx, W / 2, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, W / 2, top + 84 + 42, 'center', '#ffffff');
     const ah = _qcAutor(ctx, nombre, fuente, W / 2, top + 84 + 42 + L.h + 38, 'center', 27);
     if(hayMedia) _qcPlay(ctx, W / 2, top + 84 + 42 + L.h + 38 + ah + 40, 18);
 
   } else { // 'sup'
-    const fx = _qcAjustarFlex(ctx, frase, 880, 190, 34, 21, 25), L = fx.L, ph = 540 + fx.extra;
+    const fx = _qcAjustarFlex(ctx, frase, 880, reel ? 320 : 190, reel ? 38 : 34, 21, 25), L = fx.L;
+    const total = 84 + 42 + L.h + 38 + 56;
+    // en el reel el texto arranca debajo de la zona que tapa Instagram arriba (~310 px) y el panel se ajusta a su alto
+    const ph = reel ? Math.round(310 + total + 70) : 540 + fx.extra;
     if(img){ _qcCover(ctx, img, 0, ph, W, H - ph, 0.5, 0.2, 1); }
     const g = ctx.createLinearGradient(0, 0, 0, ph); g.addColorStop(0, '#06080c'); g.addColorStop(1, '#0d1118');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, ph);
     if(img){ ctx.save(); ctx.globalAlpha = 0.22; ctx.beginPath(); ctx.rect(0, 0, W, ph); ctx.clip(); try{ ctx.filter = 'blur(20px)'; }catch(e){} _qcCover(ctx, img, -40, -40, W + 80, ph + 80, 0.5, 0.2, 1); ctx.restore(); }
-    const total = 84 + 42 + L.h + 38 + 56, top = Math.max(100, (ph - total) / 2 + 10);
+    const top = reel ? 310 : Math.max(100, (ph - total) / 2 + 10);
     _qcIcono(ctx, W / 2, top + 42, 42, tipoIcono);
     _qcTexto(ctx, L, W / 2, top + 84 + 42, 'center', '#ffffff');
     _qcAutor(ctx, nombre, fuente, W / 2, top + 84 + 42 + L.h + 38, 'center', 27);
     if(hayMedia) _qcPlay(ctx, W - 44, ph - 52, 18);
   }
   // Marca "Presentado por DEPORTEMAS": la misma que usa el estilo Día de partido (arriba a la derecha)
-  cvMarcaPresentado(ctx, W, H, id, { k: 0.85, x: W - 44, maxW: 340, color: '#ffffff', sombra: true, yBase: 112 });
+  cvMarcaPresentado(ctx, W, H, id, { k: 0.85, x: W - 44, maxW: 340, color: '#ffffff', sombra: true, yBase: reel ? 290 : 112 });
   ctx.textAlign = 'left';
   return cv;
 }
@@ -25831,7 +25839,15 @@ async function generarImagenNoticia(noticiaId){
   const W    = CV_W;
 
   // Las noticias (Información y Entrevistas) se comparten como tarjeta (1080×1440)
-  return generarImagenEntrevista(n, id, liga);
+  const tarjeta = await generarImagenEntrevista(n, id, liga);
+  const reelCv  = await generarImagenEntrevista(n, id, liga, 'reel');
+  tarjeta._nombreArchivo = 'deportemas-noticia-tarjeta';
+  reelCv._nombreArchivo  = 'deportemas-noticia-reel';
+  const par = [tarjeta, reelCv];
+  par._etiquetas  = ['Tarjeta · 1080×1440', 'Reel / historia · 1080×1920'];
+  par._soloActual = true;
+  par._nota = 'Usá ‹ › para elegir entre la tarjeta y el reel. ';
+  return par;
 
   // (formato historia anterior, ya sin uso para Entrevistas) (1080×1920);
   // el resto de las noticias mantiene el formato feed (1080×1350).
